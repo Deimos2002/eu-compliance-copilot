@@ -1,0 +1,17 @@
+.venv/
+__pycache__/
+.pytest_cache/
+.cache/
+.env
+data/raw/
+data/lake/
+data/external/
+results/dify_upload/
+*.egg-info/
+
+# Ad-hoc evaluation runs; runs cited in the README are committed explicitly (git add -f).
+results/evals/runs/
+coverage.xml
+.coverage
+.mypy_cache/
+.ruff_cache/

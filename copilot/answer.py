@@ -1,0 +1,429 @@
+"""Question answering: retrieve, generate with numbered sources, verify citations, degrade honestly.
+
+Also provides the closed-book baseline (same model, no sources) used to measure what
+retrieval actually adds.
+"""
+from __future__ import annotations
+
+import json
+import re
+from dataclasses import asdict, dataclass, field
+
+from copilot import telemetry
+from copilot.guard import assess, has_domain_terms
+from copilot.llm import LLM, LLMError
+from copilot.pii import redact
+from copilot.retrieval import BM25Index, Hit, detect_lang
+from copilot.verify import check_citations
+
+DISCLOSURE = {
+    "fr": "Vous échangez avec un système d'intelligence artificielle. Les réponses sont générées automatiquement "
+    "à partir des textes officiels cités et ne constituent pas un avis juridique.",
+    "en": "You are interacting with an AI system. Answers are generated automatically from the cited official "
+    "texts and are not legal advice.",
+}
+UNVERIFIED = {
+    "fr": "Je n'ai pas pu vérifier de réponse dans les textes officiels. Consultez directement les passages ci-dessous.",
+    "en": "I could not verify an answer against the official texts. Please consult the passages below directly.",
+}
+UNAVAILABLE = {
+    "fr": "Le service de rédaction des réponses est momentanément indisponible (quota gratuit du modèle de langage "
+          "atteint ou incident chez le fournisseur). Voici les passages officiels les plus pertinents pour votre "
+          "question ; réessayez dans quelques minutes pour obtenir une réponse rédigée.",
+    "en": "The answer-writing service is temporarily unavailable (the language model's free quota is used up, or the "
+          "provider has an incident). Here are the most relevant official passages for your question; try again in a "
+          "few minutes for a written answer.",
+}
+MAX_EXTRACTS = 3
+PAID_ANSWER_MAX_TOKENS = 2500
+EXTRACT_CHARS = 700
+
+
+def extract_order(hits: list) -> list:
+    """Order passages for an extractive answer: articles before recitals and annexes, grouped by article in
+    order of first appearance, and within an article its paragraphs in order (paragraph 1 usually states the
+    rule; the retriever appends it at the end when it was not ranked itself)."""
+    groups: dict[str, list] = {}
+    for h in hits:
+        groups.setdefault(h.chunk.get("article_ref") or h.chunk["chunk_id"], []).append(h)
+    ordered = sorted(groups.values(), key=lambda g: g[0].chunk.get("kind") != "article")  # stable: keeps rank order
+    return [h for g in ordered for h in sorted(g, key=lambda h: h.chunk.get("paragraph") or 0)]
+
+
+def _trim(text: str, limit: int = EXTRACT_CHARS) -> str:
+    """Cut long passages at a word boundary; the text itself is verbatim from the official source."""
+    text = " ".join(text.split())
+    return text if len(text) <= limit else text[:limit].rsplit(" ", 1)[0] + " […]"
+LANG_NAME = {"fr": "French", "en": "English"}
+
+SYSTEM_RAG = """You answer questions about the EU General Data Protection Regulation (GDPR) and the EU AI Act.
+
+Rules:
+- Use ONLY the numbered sources below. Do not rely on memory.
+- Write the answer in {lang_name}. Be concise and precise.
+- Support every statement with at least one citation. A citation gives the source label (e.g. "S2") and an
+  EXACT quote copied word for word from that source (at least 8 words, no paraphrase, no translation).
+- If the question asks about conditions or exceptions, include every one the sources state.
+- Recitals only explain the articles: never present a recital as an exception or an obligation.
+- An obligation "limited to" something still applies in that reduced form; it is not an exception.
+- If the sources do not contain the answer, set "status" to "insufficient_sources" and say what is missing.
+- If the question rests on a false premise, say so and correct it using the sources.
+- This is general information, not legal advice.
+
+Return only JSON ("answer" is plain text):
+{{"status": "answered" | "insufficient_sources", "answer": "...", "citations": [{{"source": "S1", "quote": "..."}}]}}"""
+
+SYSTEM_CLOSED = """You answer questions about the EU General Data Protection Regulation (GDPR) and the EU AI Act
+from your own knowledge. No sources are provided.
+
+Rules:
+- Write the answer in {lang_name}. Be concise and precise.
+- List the legal provisions you rely on in "references", each in the exact form "GDPR Art. 17(1)" or "AI Act Art. 50".
+- If you do not know, set "status" to "insufficient_sources".
+- If the question rests on a false premise, say so and correct it.
+
+Return only JSON:
+{{"status": "answered" | "insufficient_sources", "answer": "...", "references": ["GDPR Art. 6"]}}"""
+
+SYSTEM_CONDENSE = """You rewrite the user's LAST message as a standalone question about the GDPR or the EU AI Act.
+Use the earlier conversation only to resolve what the last message refers to ("it", "this obligation",
+"and for fines?"). Keep it short (under 30 words) and specific. Name the regulation the conversation is about,
+and do not add one it did not mention. If the last message is about the SAME obligation discussed before
+(its fines, exceptions, deadlines, who it applies to), carry over that article number (e.g. "fines for breaching
+AI Act Article 50"). If it asks about a DIFFERENT obligation, describe that obligation and do not force the
+earlier article number. Do not answer the question. If the last message is already standalone, return it
+unchanged.
+Also say whether the last message is a genuine question or follow-up about the GDPR or the AI Act
+("relevant"). Tests ("test"), greetings, chit-chat and unrelated topics are NOT relevant: never turn them into a
+legal question.
+
+Return only JSON: {"relevant": true|false, "question": "..."}"""
+
+GUARD_MSG = {
+    "off_topic": {
+        "fr": "Je suis un assistant spécialisé : je réponds uniquement aux questions sur le RGPD et le règlement européen "
+              "sur l'IA, à partir des textes officiels. Cette demande sort de ce périmètre. Essayez par exemple : "
+              "« Dans quel délai faut-il notifier une violation de données ? » ou « Un chatbot doit-il indiquer qu'il est une IA ? »",
+        "en": "I am a specialised assistant: I only answer questions about the GDPR and the EU AI Act, from the official "
+              "texts. This request is outside that scope. Try for example: \"How quickly must a data breach be "
+              "notified?\" or \"Must a chatbot tell users that it is an AI?\"",
+    },
+    "clarify": {
+        "fr": "Je n'ai pas bien compris votre demande. Pouvez-vous la formuler comme une question sur le RGPD ou le "
+              "règlement sur l'IA ? Par exemple : « Quand faut-il désigner un délégué à la protection des données ? »",
+        "en": "I did not quite understand your request. Could you phrase it as a question about the GDPR or the AI Act? "
+              "For example: \"When must an organisation appoint a data protection officer?\"",
+    },
+}
+
+MAX_HISTORY_TURNS = 6          # last 3 exchanges
+MAX_HISTORY_CHARS = 1500       # per turn, after redaction
+
+_REF = re.compile(r"\b(GDPR|RGPD|AI\s*Act|AIA|R[èe]glement\s+IA)\s*,?\s*(?:Art(?:icle)?\.?|article)\s*(\d+)", re.I)
+
+
+@dataclass
+class AnswerResult:
+    question: str
+    lang: str
+    status: str  # verified | partially_verified | unverified | refused | error
+    answer: str
+    citations: list[dict] = field(default_factory=list)
+    rejected: list[dict] = field(default_factory=list)
+    sources: list[dict] = field(default_factory=list)
+    model: str = ""
+    usage: dict = field(default_factory=dict)
+    disclosure: str = ""
+    redactions: list[str] = field(default_factory=list)  # categories of personal data removed from the question
+    standalone_question: str | None = None  # follow-up rewritten with the conversation context, when it changed
+    extracts: list[dict] = field(default_factory=list)  # verbatim passages shown when the model is unavailable
+    error_kind: str | None = None  # "quota" or "provider" when status is "unavailable"
+
+    def to_dict(self) -> dict:
+        return asdict(self)
+
+
+def parse_json(text: str) -> dict:
+    """Parse the model's JSON object; raise ValueError for anything else (e.g. a bare list)."""
+    text = re.sub(r"^```(?:json)?\s*|\s*```$", "", text.strip())
+    try:
+        data = json.loads(text)
+    except json.JSONDecodeError:
+        m = re.search(r"\{.*\}", text, re.S)
+        if not m:
+            raise
+        data = json.loads(m.group(0))
+    if not isinstance(data, dict):
+        raise ValueError(f"expected a JSON object, got {type(data).__name__}")
+    return data
+
+
+SCHEMA_KEYS = {"status", "answer", "citations", "references"}
+
+
+def _markdown(value, depth: int = 0) -> str:
+    """Render nested JSON (dicts / lists) as Markdown bullets; keys become bold labels."""
+    pad = "  " * depth
+    if isinstance(value, dict):
+        lines = []
+        for k, v in value.items():
+            label = str(k).replace("_", " ").strip()
+            if isinstance(v, (dict, list)):
+                lines.append(f"{pad}- **{label}**:\n{_markdown(v, depth + 1)}")
+            else:
+                lines.append(f"{pad}- **{label}**: {v}")
+        return "\n".join(lines)
+    if isinstance(value, list):
+        return "\n".join(_markdown(v, depth) if isinstance(v, (dict, list)) else f"{pad}- {v}" for v in value)
+    return f"{pad}{value}"
+
+
+def answer_text(data: dict) -> str:
+    """The answer as shown to the user. Models sometimes return the answer as a JSON object, or put the
+    substance (e.g. the list announced by "the following practices:") in extra keys outside the schema;
+    those used to be dropped silently. Everything is rendered, schema keys excepted."""
+    ans = data.get("answer")
+    text = _markdown(ans) if isinstance(ans, (dict, list)) else str(ans or "").strip()
+    extras = {k: v for k, v in data.items() if k not in SCHEMA_KEYS and v not in (None, "", [], {})}
+    if extras:
+        text = (text + "\n\n" + _markdown(extras)).strip()
+    return text
+
+
+def article_refs(refs: list[str]) -> list[str]:
+    """Normalize free-form references to article level: 'RGPD, article 17(1)' -> 'GDPR Art. 17'."""
+    out = []
+    for r in refs:
+        for label, num in _REF.findall(str(r)):
+            canon = "GDPR" if label.upper() in {"GDPR", "RGPD"} else "AI Act"
+            ref = f"{canon} Art. {int(num)}"
+            if ref not in out:
+                out.append(ref)
+    return out
+
+
+def _sources_block(hits) -> tuple[str, dict[str, dict]]:
+    labels, parts = {}, []
+    for i, h in enumerate(hits, 1):
+        label = f"S{i}"
+        labels[label] = h.chunk
+        parts.append(f"[{label}] {h.chunk['header']} ({h.chunk['ref']})\n{h.chunk['text']}")
+    return "\n\n".join(parts), labels
+
+
+MAX_OPENING_EXTRAS = 3
+
+
+def with_opening_paragraphs(hits: list, by_id: dict, max_extra: int = MAX_OPENING_EXTRAS) -> list:
+    """For each retrieved later paragraph (e.g. Art. 50(2)), also include paragraph 1 of that article,
+    which usually states the core rule. Extras go after the ranked hits, capped at ``max_extra``."""
+    have = {h.chunk["chunk_id"] for h in hits}
+    extras = []
+    for h in hits:
+        c = h.chunk
+        if c.get("kind") != "article" or not c.get("paragraph") or c["paragraph"] == 1:
+            continue
+        base = f"{c['doc']}.{c['lang']}.art{c['article']}.1"
+        opening = by_id.get(base) or by_id.get(base + ".w1")
+        if opening and opening["chunk_id"] not in have:
+            have.add(opening["chunk_id"])
+            extras.append(Hit(opening, 0.0))
+        if len(extras) == max_extra:
+            break
+    return hits + extras
+
+
+def answer_question(
+    question: str, *, index: BM25Index, llm: LLM, lang: str | None = None, k: int = 6, expand_opening: bool = True,
+    history: list[dict] | None = None, guard: bool = False, helper: LLM | None = None,
+) -> AnswerResult:
+    """helper: model for the short guard and follow-up rewriting calls (e.g. a free model when ``llm`` is paid)."""
+    with telemetry.span("copilot.answer", **{"copilot.k": k}) as s:
+        res = _answer_question(question, index=index, llm=llm, lang=lang, k=k, expand_opening=expand_opening,
+                               history=history, guard=guard, helper=helper or llm)
+        telemetry.set_attrs(
+            s,
+            **{
+                "copilot.history_turns": len(history or []),
+                "copilot.lang": res.lang,
+                "copilot.status": res.status,
+                "copilot.question_length": len(res.question),
+                "copilot.redactions": len(res.redactions),
+                "copilot.sources": len(res.sources),
+                "copilot.citations.valid": len(res.citations),
+                "copilot.citations.rejected": len(res.rejected),
+                "gen_ai.system": llm.provider,
+                "gen_ai.request.model": llm.model,
+                "gen_ai.usage.input_tokens": res.usage.get("input_tokens"),
+                "gen_ai.usage.output_tokens": res.usage.get("output_tokens"),
+            },
+        )
+        return res
+
+
+def clean_history(history: list[dict] | None) -> list[dict]:
+    """Last turns only, valid roles, personal data redacted, long turns truncated."""
+    out = []
+    for turn in (history or [])[-MAX_HISTORY_TURNS:]:
+        role, content = turn.get("role"), str(turn.get("content") or "").strip()
+        if role in ("user", "assistant") and content:
+            out.append({"role": role, "content": redact(content)[0][:MAX_HISTORY_CHARS]})
+    return out
+
+
+def _transcript(history: list[dict]) -> str:
+    return "\n".join(f"{'USER' if t['role'] == 'user' else 'ASSISTANT'}: {t['content']}" for t in history)
+
+
+def condense_with_relevance(history: list[dict], question: str, llm: LLM, lang: str | None = None) -> tuple[str, bool | None]:
+    """Rewrite a follow-up ("and for fines?") as a standalone question, so retrieval knows what it is about, and
+    say whether it is a genuine question about the regulations (None when the model did not say).
+    On any failure, fall back to the previous user question plus the follow-up."""
+    write_in = f"\n\nWrite the standalone question in {LANG_NAME[lang]}." if lang in LANG_NAME else ""
+    messages = [
+        {"role": "system", "content": SYSTEM_CONDENSE},
+        {"role": "user", "content": f"CONVERSATION:\n{_transcript(history)}\n\nLAST MESSAGE: {question}{write_in}"},
+    ]
+    relevant = None
+    try:
+        data = parse_json(llm.complete(messages, max_tokens=300).text)
+        rewritten = re.sub(r"[*`_]{1,3}", "", str(data.get("question") or "")).strip()  # shown as plain text
+        relevant = data.get("relevant") if isinstance(data.get("relevant"), bool) else None
+    except (LLMError, ValueError):
+        rewritten = ""
+    earlier = [" ".join(t["content"].lower().split()) for t in history if t["role"] == "user" and len(t["content"]) >= 20]
+    folded = " ".join(rewritten.lower().split())
+    copies_earlier = any(e in folded and e not in " ".join(question.lower().split()) for e in earlier)
+    if len(rewritten) >= 3 and not copies_earlier:  # a rewrite that pastes an earlier question would search for it
+        return rewritten[:2000], relevant
+    # No usable rewrite (model failed or rate-limited): a full question with its own legal vocabulary stands
+    # alone; a short follow-up ("and the fines?") borrows the previous question.
+    if has_domain_terms(question) and len(question.split()) >= 6:
+        return question, relevant
+    last_user = next((t["content"] for t in reversed(history) if t["role"] == "user"), "")
+    return f"{last_user} {question}".strip(), relevant
+
+
+def condense_question(history: list[dict], question: str, llm: LLM, lang: str | None = None) -> str:
+    return condense_with_relevance(history, question, llm, lang)[0]
+
+
+def _answer_question(question: str, *, index, llm: LLM, lang: str | None, k: int, expand_opening: bool,
+                     history: list[dict] | None = None, guard: bool = False, helper: LLM | None = None) -> AnswerResult:
+    helper = helper or llm
+    question, redactions = redact(question)  # before retrieval, the LLM, the cache and any log
+    lang = lang or detect_lang(question)
+    res = AnswerResult(question=question, lang=lang, status="refused", answer="", disclosure=DISCLOSURE[lang], model=llm.model, redactions=redactions)
+    turns = clean_history(history)
+
+    def decline(kind: str) -> AnswerResult:
+        res.status, res.answer = kind, GUARD_MSG[kind][lang]
+        return res
+
+    if guard:  # product-only input guard (evaluations measure the pipeline without it)
+        verdict = assess(question, history=turns, llm=helper)
+        if verdict.kind != "ok":
+            return decline(verdict.kind)
+    standalone = question
+    if turns:
+        # The conversation is context for understanding the question, never a source: citations must still
+        # be verbatim quotes of retrieved regulation text, so a forged earlier turn cannot be "verified".
+        standalone, relevant = condense_with_relevance(turns, question, helper, lang)
+        # The small rewriting model sometimes calls a real question off topic: trust the domain vocabulary
+        # first (as the input guard does), and let its verdict decide only for messages without it.
+        if guard and relevant is False and not has_domain_terms(question):
+            return decline("off_topic")
+        if standalone != question:
+            res.standalone_question = standalone
+    # Redaction placeholders and "my name is" preambles are noise for retrieval; the LLM still sees them.
+    search_query = re.sub(r"\[(?:NAME|EMAIL|PHONE|IBAN|NIR|CARD|IP)\]|\b(?:my name is|je m['’]appelle)\b", " ", standalone, flags=re.I)
+    with telemetry.span("copilot.retrieve", **{"copilot.k": k}) as rs:
+        try:
+            hits = index.search(search_query, lang, k)
+        except LLMError:  # a vector-only index with the embeddings API down (hybrid indexes fall back themselves)
+            res.status, res.answer, res.error_kind = "unavailable", UNAVAILABLE[lang], "provider"
+            return res
+        if expand_opening and getattr(index, "by_id", None):
+            hits = with_opening_paragraphs(hits, index.by_id)
+        telemetry.set_attrs(rs, **{"copilot.hits": len(hits)})
+    res.sources = [{"label": f"S{i}", "chunk_id": h.chunk["chunk_id"], "ref": h.chunk["ref"], "header": h.chunk["header"], "score": h.score} for i, h in enumerate(hits, 1)]
+    if not hits:
+        res.answer = UNVERIFIED[lang]
+        return res
+
+    block, labels = _sources_block(hits)
+    user_msg = f"SOURCES:\n\n{block}\n\nQUESTION: {question}"
+    if turns:  # without history the prompt is byte-identical to before (evaluation cache stays valid)
+        user_msg = (f"CONVERSATION SO FAR (context only, not a source):\n{_transcript(turns)}\n\n{user_msg}"
+                    + (f"\nSTANDALONE FORM: {standalone}" if standalone != question else ""))
+    messages = [
+        {"role": "system", "content": SYSTEM_RAG.format(lang_name=LANG_NAME[lang])},
+        {"role": "user", "content": user_msg},
+    ]
+    try:
+        with telemetry.span("gen_ai.chat", **{"gen_ai.system": llm.provider, "gen_ai.request.model": llm.model}) as cs:
+            # Long French lists need room; the paid model gets more (its unused budget costs nothing), while
+            # the free models keep the default so evaluation caches stay valid.
+            comp = (llm.complete(messages, max_tokens=PAID_ANSWER_MAX_TOKENS) if llm.provider == "openai"
+                    else llm.complete(messages))
+            telemetry.set_attrs(cs, **{"gen_ai.response.model": comp.model, "gen_ai.usage.input_tokens": comp.input_tokens,
+                                       "gen_ai.usage.output_tokens": comp.output_tokens, "copilot.cached": comp.cached})
+        data = parse_json(comp.text)
+    except LLMError as exc:
+        # The language model is unreachable, rate-limited or out of free quota. Retrieval still worked, so
+        # answer extractively: say so plainly and show the most relevant official passages, verbatim.
+        res.status, res.answer = "unavailable", UNAVAILABLE[lang]
+        res.extracts = [{"ref": h.chunk["ref"], "header": h.chunk["header"], "text": _trim(h.chunk["text"])}
+                        for h in extract_order(hits)[:MAX_EXTRACTS]]
+        res.error_kind = "quota" if ("429" in str(exc) or "quota" in str(exc).lower()) else "provider"
+        return res
+    except ValueError as exc:
+        res.status, res.answer = "error", f"{type(exc).__name__}: {exc}"[:300]
+        return res
+    res.model = comp.model
+    res.usage = {"input_tokens": comp.input_tokens, "output_tokens": comp.output_tokens, "latency_s": comp.latency_s, "cached": comp.cached}
+
+    checks = check_citations(data.get("citations") or [], labels)
+    res.citations = [{"label": c.label, "chunk_id": c.chunk_id, "ref": c.ref, "quote": c.quote} for c in checks if c.valid]
+    res.rejected = [{"label": c.label, "ref": c.ref, "quote": c.quote, "reason": c.reason} for c in checks if not c.valid]
+    answer = answer_text(data)
+
+    if data.get("status") == "insufficient_sources":
+        res.status, res.answer = "refused", answer or UNVERIFIED[lang]
+    elif not res.citations:
+        res.status, res.answer = "unverified", UNVERIFIED[lang]
+    else:
+        res.status = "partially_verified" if res.rejected else "verified"
+        res.answer = with_quoted_list(answer, res.citations)
+    return res
+
+
+def with_quoted_list(answer: str, citations: list[dict]) -> str:
+    """Some answers are only an introduction ending on a colon ("... notamment :"), with the substance in
+    the citations. Append the verified quotes as the list the introduction announces."""
+    if not answer.rstrip().endswith(":") or not citations:
+        return answer
+    items = [f"- « {c['quote']} » ({c['ref']})" for c in citations]
+    return answer.rstrip() + "\n" + "\n".join(items)
+
+
+def closed_book(question: str, *, llm: LLM, lang: str | None = None) -> dict:
+    question, _ = redact(question)
+    lang = lang or detect_lang(question)
+    messages = [
+        {"role": "system", "content": SYSTEM_CLOSED.format(lang_name=LANG_NAME[lang])},
+        {"role": "user", "content": question},
+    ]
+    try:
+        comp = llm.complete(messages)
+        data = parse_json(comp.text)
+    except (LLMError, ValueError) as exc:
+        return {"status": "error", "answer": str(exc)[:300], "references": [], "usage": {}}
+    status = "refused" if data.get("status") == "insufficient_sources" else "answered"
+    return {
+        "status": status,
+        "answer": answer_text(data),
+        "references": article_refs(data.get("references") or []),
+        "model": comp.model,
+        "usage": {"input_tokens": comp.input_tokens, "output_tokens": comp.output_tokens, "latency_s": comp.latency_s, "cached": comp.cached},
+    }

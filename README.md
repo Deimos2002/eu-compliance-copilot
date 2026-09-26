@@ -1,0 +1,415 @@
+# Compliance Copilot
+
+[![CI](https://github.com/Deimos2002/eu-compliance-copilot/actions/workflows/ci.yml/badge.svg)](https://github.com/Deimos2002/eu-compliance-copilot/actions/workflows/ci.yml)
+![Python](https://img.shields.io/badge/python-3.11%2B-blue)
+![Azure Container Apps](https://img.shields.io/badge/deployed%20on-Azure%20Container%20Apps-0078D4)
+![License: MIT](https://img.shields.io/badge/license-MIT-green)
+
+A bilingual (French/English) assistant for questions on the GDPR and the EU AI Act, answered from the official
+texts only. Every answer quotes the regulation word for word, and a deterministic verifier checks each quotation
+against the retrieved source before it is shown. If a quotation does not match, the answer is marked as
+unverified or withheld.
+
+Live demo: https://copilot-api.ashyisland-fb3eded8.italynorth.azurecontainerapps.io
+(the first request after an idle period takes about 20 seconds while the container starts).
+
+> This is general information, not legal advice. The assistant identifies itself as an AI system
+> (AI Act Art. 50) and declines questions outside the two regulations.
+
+## Contents
+
+- [Results](#results)
+- [Features](#features)
+- [Architecture](#architecture)
+- [Tech stack](#tech-stack)
+- [Getting started](#getting-started)
+- [Configuration](#configuration)
+- [API](#api)
+- [Deployment](#deployment)
+- [Evaluation](#evaluation)
+- [Security and privacy](#security-and-privacy)
+- [Testing](#testing)
+- [Project structure](#project-structure)
+- [Limitations and roadmap](#limitations-and-roadmap)
+- [Contributing](#contributing)
+- [License and data](#license-and-data)
+
+## Results
+
+Answers from the production configuration (`gpt-5-mini`) were graded blind by a second model (Claude Opus 5.5)
+against the text of the relevant article, on 27 answerable questions in French and English:
+
+| Configuration | Correct | Partially correct | Incorrect | Not answered |
+|---|---:|---:|---:|---:|
+| `gpt-5-mini` with retrieval (the copilot) | 19 | 7 | 0 | 1 |
+| `gpt-5-mini` without retrieval | 14 | 8 | 5 | 0 |
+
+Retrieval matters far more for the AI Act than for the GDPR:
+
+| | Without retrieval: correct / incorrect | With retrieval: correct / incorrect |
+|---|---:|---:|
+| EU AI Act (12 questions) | 1 / 5 | 9 / 0 |
+| GDPR (15 questions) | 13 / 0 | 10 / 0 |
+
+Without retrieval, the model answers AI Act questions from the 2021 Commission proposal. It cites draft article
+numbers (Art. 52 instead of Art. 50), restricts chatbot disclosure to "high-risk cases", gives no application
+dates and misstates the fine tiers. With retrieval, none of the five incorrect answers remain.
+
+The model has memorised the GDPR, so it answers those questions accurately without retrieval and often lists
+more items. Retrieval adds quotations a reader can check, but the copilot sometimes shortens long enumerations
+to their first items, which is the main open issue. Without retrieval the model also answers out-of-scope
+questions (French CCTV rules, VAT) from memory; the copilot declines them.
+
+The same pattern holds for the free `ministral-8b` model and with a second grader (Groq `gpt-oss-120b`). The
+question sets are small, the graders are models rather than lawyers, and the two graders agree at κ = 0.48.
+Methodology and per-question grades are in [`eval/benchmarks/`](eval/benchmarks/README.md) and
+[`eval/judge_review/`](eval/judge_review/README.md).
+
+## Features
+
+| Area | What it does |
+|---|---|
+| Grounded answers | Answers cite only retrieved regulation text; each quotation is verified verbatim and linked to EUR-Lex |
+| Conversations | Follow-up questions are rewritten into standalone questions; earlier turns are context, never a source |
+| Guardrails | Off-topic requests and noise are declined before retrieval; vocabulary check first, model classifier second |
+| Resilience | Fallback model on quota, budget or provider failure; verbatim extracts if every model is unavailable |
+| Cost control | Per-client rate limit; paid models share a persistent daily token cap; responses are cached; reasoning effort is minimised |
+| Privacy | Personal data is redacted from questions before retrieval, model calls, caching and logging |
+| Observability | OpenTelemetry traces (model, tokens, latency, citation counts) to Application Insights, without question text |
+| Web client | Bilingual, dark mode, responsive, conversation history per tab, no third-party fonts, scripts or trackers |
+
+## Architecture
+
+```mermaid
+flowchart LR
+    subgraph Offline["Ingestion (weekly job)"]
+        EU["EU Publications Office<br/>(Cellar API)"] --> P["Parse XHTML<br/>articles, paragraphs,<br/>recitals, annexes"]
+        P --> C[("chunks.parquet<br/>2,818 chunks, FR+EN")]
+        C --> E["Embed changed chunks<br/>(mistral-embed)"] --> V[("embeddings.parquet")]
+    end
+    subgraph Online["Request path"]
+        Q["Question + history"] --> R["PII redaction"] --> G{"Input guard"}
+        G -- "off topic / noise" --> D["Decline"]
+        G -- ok --> RW["Follow-up rewriting<br/>(helper model)"]
+        RW --> S["Hybrid retrieval<br/>BM25 + vectors (RRF)<br/>provision-diverse"]
+        S --> L["Answer model<br/>JSON: answer + quotations"]
+        L --> VF["Citation verifier<br/>(deterministic)"]
+        VF --> A["Verified / partially verified /<br/>unverified answer"]
+    end
+    C --> S
+    V --> S
+```
+
+### Request pipeline
+
+| Step | Module | Responsibility |
+|---|---|---|
+| Redaction | `copilot/pii.py` | Replace e-mails, phone numbers, IBANs, French NIR, card numbers, IP addresses and cued names with placeholders |
+| Guard | `copilot/guard.py` | Decline noise and off-topic requests; domain vocabulary (≈120 FR/EN terms) passes without a model call |
+| Rewriting | `copilot/answer.py` | Turn follow-ups into standalone questions; discard rewrites that copy an earlier question |
+| Retrieval | `copilot/retrieval.py`, `copilot/index.py` | BM25 and cosine search fused by reciprocal rank fusion; one chunk per provision (five of six slots reserved for articles), plus well-ranked sibling paragraphs and each article's opening paragraph |
+| Generation | `copilot/answer.py`, `copilot/llm.py` | The model sees numbered sources only and returns status, answer and quotations as JSON |
+| Verification | `copilot/verify.py` | Each quotation must come from a retrieved source and match it verbatim (whitespace, typographic quotes, hyphen variants and case normalised; ordered elisions allowed). The displayed quotation is rebuilt from the official text |
+| Status | `copilot/answer.py` | `verified`, `partially_verified`, `unverified`, `refused`, `off_topic`, `clarify`, `unavailable` |
+
+### Design decisions
+
+- Quotations are checked by string matching against the retrieved text. No model is asked whether a quotation
+  is genuine, so the check gives the same result every time.
+- The index lives in in-memory DuckDB. 2,818 chunks and their 1,024-dimension vectors fit in memory and cost
+  nothing to operate; the retriever interface (`search(query, lang, k)`) keeps a later move to pgvector local
+  to one module.
+- Every model call goes through one OpenAI-compatible client, so switching models is a configuration change.
+- Retrieval changes must pass a CI gate on hit@6 and MRR. Answer-quality changes are evaluated against a
+  closed-book baseline with a judge that was checked against a second grader.
+
+## Tech stack
+
+| Layer | Technology |
+|---|---|
+| Language and API | Python 3.12, FastAPI, Uvicorn, Pydantic |
+| Retrieval | BM25 (own implementation), DuckDB vector search, reciprocal rank fusion |
+| Data | Parquet via DuckDB, SHA-256 change detection |
+| Models | OpenAI `gpt-5-mini` (answers), Mistral `ministral-8b` (fallback), `mistral-embed` (embeddings), Groq `gpt-oss-120b` (evaluation judge) |
+| Infrastructure | Azure Container Apps and Jobs, Azure Files, Log Analytics, Application Insights, Bicep |
+| Delivery | GitHub Actions, GitHub Container Registry, Docker |
+| Quality | pytest (+ coverage), ruff, mypy, gitleaks, retrieval regression gate |
+| Observability | OpenTelemetry with GenAI semantic conventions |
+
+## Getting started
+
+You need Python 3.11 or later and a free [Mistral API key](https://console.mistral.ai/). An OpenAI key is
+optional.
+
+```bash
+git clone https://github.com/Deimos2002/eu-compliance-copilot.git
+cd eu-compliance-copilot
+python -m venv .venv
+.venv/Scripts/python -m pip install -e ".[dev]"      # on macOS/Linux: .venv/bin/python
+cp .env.example .env                                 # add MISTRAL_API_KEY (and optionally OPENAI_API_KEY)
+.venv/Scripts/python -m copilot.ingest               # download and parse the regulations (FR + EN)
+.venv/Scripts/python -m copilot.ingest.embed         # build embeddings for hybrid retrieval (optional)
+.venv/Scripts/uvicorn copilot.api:app --reload       # http://127.0.0.1:8000
+```
+
+On Windows, set `PYTHONUTF8=1`. Without embeddings, retrieval falls back to BM25.
+
+## Configuration
+
+All settings are environment variables, read from `.env` locally (template: [`.env.example`](.env.example)) and
+from Container Apps settings in production. Any OpenAI-compatible provider works: `openai`, `mistral`, `groq`,
+`gemini`, `ollama`.
+
+| Variable | Purpose | Production value |
+|---|---|---|
+| `LLM_PROVIDER`, `LLM_MODEL` | Answer model | `openai`, `gpt-5-mini` |
+| `HELPER_PROVIDER`, `HELPER_MODEL` | Guard and follow-up rewriting (defaults to the answer model) | `openai`, `gpt-5-mini` |
+| `LLM_FALLBACK_PROVIDER`, `LLM_FALLBACK_MODEL` | Used on quota, budget, outage or empty reply | `mistral`, `ministral-8b-2512` |
+| `LLM_DAILY_TOKENS` | Daily token cap shared by all paid-model calls | `100000` |
+| `COPILOT_BUDGET_DB` | Location of the budget counter (a JSON file beside this path) | `/data/budget.sqlite` |
+| `OPENAI_REASONING_EFFORT` | Override for OpenAI reasoning models (default `minimal`) | unset |
+| `RATE_LIMIT_PER_MINUTE`, `RATE_LIMIT_PER_DAY` | Questions per client (0 disables) | `5`, `25` (defaults) |
+| `JUDGE_PROVIDER`, `JUDGE_MODEL` | Evaluation judge only | `groq`, `openai/gpt-oss-120b` |
+| `OPENAI_API_KEY`, `MISTRAL_API_KEY`, `GROQ_API_KEY`, `GEMINI_API_KEY` | Provider credentials | Container Apps secrets |
+| `COPILOT_DATA_DIR`, `COPILOT_CACHE_DIR` | Data and response-cache directories | `/data`, `/tmp/copilot-cache` |
+| `APPLICATIONINSIGHTS_CONNECTION_STRING` | Enables tracing | Container Apps secret |
+
+To change a model in production, update the environment; no rebuild is needed:
+
+```bash
+az containerapp update --name copilot-api --resource-group rg-copilot \
+  --set-env-vars LLM_PROVIDER=mistral LLM_MODEL=ministral-8b-2512 HELPER_PROVIDER=mistral HELPER_MODEL=ministral-8b-2512
+```
+
+To rotate a key:
+
+```bash
+az containerapp secret set --name copilot-api --resource-group rg-copilot --secrets openai-api-key=<new-key>
+az containerapp update --name copilot-api --resource-group rg-copilot --revision-suffix <new-revision> \
+  --set-env-vars OPENAI_API_KEY=secretref:openai-api-key
+```
+
+With `gpt-5-mini`, a question uses about 1,400 to 3,000 input tokens and 150 to 1,000 output tokens, roughly
+$0.002. The daily cap limits the worst case to a few cents per day; past the cap, the free fallback model
+answers.
+
+## API
+
+| Method | Path | Description |
+|---|---|---|
+| `GET` | `/` | Web client |
+| `GET` | `/api/health` | Liveness, readiness, active provider and model, AI disclosure text |
+| `POST` | `/api/ask` | Answer a question |
+
+```bash
+curl -s -X POST http://127.0.0.1:8000/api/ask -H "Content-Type: application/json" \
+  -d '{"question": "Must a chatbot tell users that it is an AI?", "lang": "en", "history": []}'
+```
+
+The request takes `question` (2 to 2,000 characters), an optional `lang` (`fr` or `en`, detected if absent) and
+an optional `history` of up to 12 `{role, content}` turns. The server stores nothing.
+
+Response (abridged):
+
+```json
+{
+  "status": "verified",
+  "answer": "Yes. Providers must inform natural persons that they are interacting with an AI system unless ...",
+  "citations": [{"ref": "AI Act Art. 50(1)", "quote": "Providers shall ensure that AI systems intended to interact ..."}],
+  "sources": [{"label": "S1", "ref": "AI Act Art. 50(1)", "score": 0.0325}],
+  "rejected": [],
+  "standalone_question": null,
+  "redactions": [],
+  "model": "gpt-5-mini-2025-08-07",
+  "usage": {"input_tokens": 1381, "output_tokens": 161},
+  "request_id": "3f9c2a1b"
+}
+```
+
+## Deployment
+
+```mermaid
+flowchart TB
+    Dev["git push main"] --> CI["GitHub Actions<br/>lint, types, tests, secret scan,<br/>retrieval gate, image build"]
+    CI --> GHCR[("GitHub Container Registry")]
+    subgraph RG["Azure resource group (Italy North)"]
+        subgraph ENV["Container Apps environment (Consumption)"]
+            API["copilot-api<br/>scale 0 to 1, HTTPS"]
+            JOB["copilot-refresh<br/>weekly job"]
+        end
+        FS[("Azure Files /data")]
+        AI["Application Insights"]
+        LA["Log Analytics (daily cap)"]
+    end
+    GHCR --> API
+    GHCR --> JOB
+    API --- FS
+    JOB --- FS
+    API --> AI
+    ENV --> LA
+    API --> LLM["OpenAI, Mistral"]
+```
+
+The same image runs the API and a weekly refresh job, which re-downloads the regulations, detects changes and
+re-embeds only the chunks that changed. The API scales to zero when idle and loads its index at start-up. It
+runs as a single replica on purpose, because the rate limiter, budget counter and response cache live in one
+process (see the note in `main.bicep`). The infrastructure is defined in [`infra/main.bicep`](infra/main.bicep),
+and secrets are Container Apps secrets that never enter the image.
+
+First deployment (this creates billable resources, so set up budget alerts first):
+
+```bash
+az login
+az group create --name rg-copilot --location italynorth
+az deployment group create --resource-group rg-copilot --template-file infra/main.bicep \
+  --parameters location=italynorth image=ghcr.io/deimos2002/eu-compliance-copilot:latest \
+               mistralApiKey=<key> openaiApiKey=<key> llmProvider=openai llmModel=gpt-5-mini \
+               registryUsername=<github-user> registryPassword=<read:packages-token>
+az containerapp job start --name copilot-refresh --resource-group rg-copilot   # initial data load
+```
+
+CI publishes `:latest` on every push to `main`. Azure pulls a new image only when the revision name changes, so
+each release uses a new suffix:
+
+```bash
+az containerapp update --name copilot-api --resource-group rg-copilot \
+  --image ghcr.io/deimos2002/eu-compliance-copilot:latest --revision-suffix <new-revision>
+```
+
+A manual GitHub workflow (`deploy.yml`, OIDC authentication) is also available. The full guide, costs and
+lessons learned are in [`docs/03-deployment.md`](docs/03-deployment.md).
+
+## Evaluation
+
+| Task | Command |
+|---|---|
+| Retrieval metrics (no API key) | `python -m copilot.evals.run --mode retrieval --retriever hybrid_div --split all` |
+| RAG answers, judged | `python -m copilot.evals.run --mode rag --retriever hybrid_div --split dev --judge` |
+| Closed-book baseline, judged | `python -m copilot.evals.run --mode closed_book --split dev --judge` |
+| Different model | append `--provider openai --model gpt-5-mini` |
+| Expert GDPR question set | append `--dataset claimrag` |
+| CI regression gate | `python -m copilot.evals.gate` |
+| Blind human labelling UI | `python -m copilot.evals.review serve` |
+
+There are two question sets: 39 draft FR/EN questions (answerable, unanswerable and false-premise, with gold
+articles validated against the official titles) and 146 expert-validated GDPR questions from ClaimRAG-LAW
+([data card](eval/DATA_CARD.md)). A stable hash split separates a development set from a test set that is
+scored once per pipeline version. Model responses are cached, so re-scoring costs nothing and gives the same
+result.
+
+The LLM judge was compared with blind labels from a second model family on 57 answers, including a
+pre-registered holdout. One judging rule proved too harsh and was removed, which raised agreement from κ 0.36 to
+0.45; a structured alternative judge was tested and rejected. Details are in
+[`eval/judge_review/README.md`](eval/judge_review/README.md).
+
+<details>
+<summary>Retrieval results</summary>
+
+| Retriever (draft set, 33 questions with gold) | hit@1 | hit@6 | MRR |
+|---|---:|---:|---:|
+| BM25 | 0.58 | 0.88 | 0.69 |
+| Vector (`mistral-embed`) | 0.70 | 0.94 | 0.79 |
+| Hybrid (RRF) | 0.73 | 0.94 | 0.80 |
+
+Provision-diverse retrieval, scored once on the test splits, raised ClaimRAG hit@6 from 0.63 to 0.74 (MRR from
+0.43 to 0.46) and draft hit@3 from 0.88 to 1.00.
+</details>
+
+<details>
+<summary>RAG vs closed-book with the free model (ministral-8b)</summary>
+
+| Question set | Grader | Closed-book: correct / incorrect | RAG: correct / incorrect |
+|---|---|---:|---:|
+| AI Act (9) | gpt-oss-120b judge | 0/9 / 7/9 | 5/9 / 1/9 |
+| AI Act (9) | Claude | 0/9 / 4/9 | 5/9 / 0/9 |
+| GDPR expert set (40) | gpt-oss-120b judge | 0.55 / 0.18 | 0.55 / 0.15 |
+| GDPR expert set (40) | Claude | 0.23 / 0.13 | 0.68 / 0.03 |
+
+On the same 14 questions and grader, `gpt-5-mini` with retrieval answers 11 fully correctly and `ministral-8b`
+answers 8; neither gives an incorrect answer.
+</details>
+
+## Security and privacy
+
+- Secrets are injected at runtime (Container Apps secrets in production, a git-ignored `.env` locally). They are
+  never logged, cached or written to evaluation outputs, and the git history contains no credentials.
+- Personal data is redacted from questions before any processing. Logs record the request id, language,
+  question length, status and latency only.
+- User input never reaches the answer model as a source. Citations must match retrieved regulation text, so a
+  crafted conversation turn cannot be presented as a verified quotation.
+- Each client may ask 5 questions per minute and 25 per day; beyond that the API returns HTTP 429. Clients are
+  identified by a salted hash of their IP address, held in memory only. All clients share a persistent daily
+  token cap, and the provider credit is prepaid.
+- Dependencies are bounded to tested major versions, and CI scans the full git history for leaked credentials
+  (gitleaks) on every push.
+- Please report vulnerabilities privately to the repository owner rather than in a public issue.
+
+## Testing
+
+```bash
+.venv/Scripts/python -m pytest -q --cov=copilot    # tests with coverage
+.venv/Scripts/ruff check copilot tests             # lint
+.venv/Scripts/mypy                                 # type check
+```
+
+The 96 tests run offline with a deterministic fake model. They cover ingestion, retrieval, the verifier, the
+pipeline, guardrails, PII redaction, conversation handling, rate limiting, budget and fallback logic, the judge
+and the API. Coverage is 62 % overall and 92 to 100 % on the modules in the request path (verifier, guard,
+retrieval, PII, pipeline, rate limiter). On every push, CI runs lint, type checks, the tests, a secret scan,
+ingestion of the live texts and the retrieval regression gate before it builds the image.
+
+## Project structure
+
+```
+copilot/
+  ingest/          download (Cellar API), change detection, XHTML parsing, embeddings
+  refresh.py       scheduled incremental refresh job
+  retrieval.py     BM25, vector, hybrid and provision-diverse retrievers
+  index.py         retriever construction
+  answer.py        RAG pipeline, follow-up rewriting, closed-book baseline, fallbacks
+  verify.py        deterministic citation verifier
+  guard.py         input guardrails
+  pii.py           personal-data redaction
+  llm.py           provider client, cache, retries, budget cap, fallback
+  judge.py         LLM judge
+  evals/           datasets, metrics, runner, CI gate, labelling tool
+  api.py           FastAPI application
+  static/          web client
+  telemetry.py     OpenTelemetry setup
+eval/              question sets, gates, judge validation, benchmarks
+infra/main.bicep   Azure infrastructure
+docs/              state of the art, stack and budget, deployment, Dify baseline
+tests/             test suite
+```
+
+## Limitations and roadmap
+
+### Known limitations
+
+- Long enumerations, such as the eight prohibited AI practices or the processor-contract clauses, are sometimes
+  shortened to their first items.
+- The verifier checks that a quotation is genuine. It does not check that the claim around it follows from the
+  quotation.
+- The evaluation labels come from models; no lawyer has reviewed them yet.
+- The corpus covers the GDPR and the AI Act only.
+
+### Roadmap
+
+- Complete enumerations: retrieve whole articles for list questions and check list coverage.
+- Keep the verifiable sentences of a partly mismatched quotation instead of withholding the answer.
+- Claim-level verification (NLI or per-claim judging).
+- Legal review of the evaluation labels.
+- CNIL decisions and AI Act guidelines as additional sources.
+
+## Contributing
+
+Issues and pull requests are welcome. Please run the tests, `ruff`, `mypy` and the retrieval gate
+(`python -m copilot.evals.gate`) before opening a pull request, and include an evaluation run with any change
+that affects retrieval or generation.
+
+## License and data
+
+- Code: [MIT](LICENSE).
+- GDPR (Regulation (EU) 2016/679) and AI Act (Regulation (EU) 2024/1689): © European Union, reused under
+  Commission Decision 2011/833/EU (CC BY 4.0), retrieved from the EU Publications Office.
+- ClaimRAG-LAW questions: CC BY 4.0 (see the [data card](eval/DATA_CARD.md)).

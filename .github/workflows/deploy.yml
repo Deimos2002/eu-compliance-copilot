@@ -1,0 +1,41 @@
+name: deploy
+
+# Manual only: deploys infra/main.bicep with the chosen image tag.
+# Needs repository secrets AZURE_CLIENT_ID, AZURE_TENANT_ID, AZURE_SUBSCRIPTION_ID (OIDC federated
+# credential, no client secret), MISTRAL_API_KEY and GHCR_READ_TOKEN (read:packages PAT, needed while the
+# image package is private); variables AZURE_RESOURCE_GROUP and AZURE_LOCATION (a region the subscription policy allows).
+# See docs/03-deployment.md.
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Image tag to deploy (commit SHA or "latest")
+        required: true
+        default: latest
+
+permissions:
+  id-token: write
+  contents: read
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - uses: actions/checkout@v4
+      - uses: azure/login@v2
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+      - name: Deploy Bicep
+        run: |
+          IMAGE="ghcr.io/${GITHUB_REPOSITORY,,}:${{ inputs.tag }}"
+          az deployment group create \
+            --resource-group "${{ vars.AZURE_RESOURCE_GROUP }}" \
+            --template-file infra/main.bicep \
+            --parameters location="${{ vars.AZURE_LOCATION }}" image="$IMAGE" \
+                         mistralApiKey="${{ secrets.MISTRAL_API_KEY }}" \
+                         registryUsername="${{ github.repository_owner }}" \
+                         registryPassword="${{ secrets.GHCR_READ_TOKEN }}" \
+            --query properties.outputs -o json

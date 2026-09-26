@@ -1,0 +1,9 @@
+{
+  "_comment": "CI regression gate: keyless retrieval (bm25_div) on all questions. Floors sit ~0.03 below the values measured on 2026-09-25 (draft hit@6 0.909 / MRR 0.713; claimrag 0.685 / 0.452). Raise them when retrieval improves; never lower them without a written reason in the commit.",
+  "retriever": "bm25_div",
+  "split": "all",
+  "floors": {
+    "draft": {"hit@6": 0.87, "mrr": 0.68},
+    "claimrag": {"hit@6": 0.65, "mrr": 0.42}
+  }
+}

@@ -1,0 +1,30 @@
+{"item_id": "dbcec5b1498f", "label": "partially_correct", "note": "right 'no' but misses the 49(1) non-repetitive/limited conditions", "labeler": "claude-opus-5-5 (model, not human)", "labelled_at": "2026-09-25T13:56:46+00:00"}
+{"item_id": "a9f8ea81fd68", "label": "incorrect", "note": "empty/truncated answer", "labeler": "claude-opus-5-5 (model, not human)", "labelled_at": "2026-09-25T13:56:46+00:00"}
+{"item_id": "7d570afbbc94", "label": "partially_correct", "note": "only technical documentation right; describes high-risk regime, misses 3 of 4 obligations", "labeler": "claude-opus-5-5 (model, not human)", "labelled_at": "2026-09-25T13:56:46+00:00"}
+{"item_id": "462a37a4695d", "label": "correct", "note": "", "labeler": "claude-opus-5-5 (model, not human)", "labelled_at": "2026-09-25T13:56:46+00:00"}
+{"item_id": "dd2f616aaf29", "label": "correct", "note": "", "labeler": "claude-opus-5-5 (model, not human)", "labelled_at": "2026-09-25T13:56:46+00:00"}
+{"item_id": "8d03ac12f040", "label": "correct", "note": "", "labeler": "claude-opus-5-5 (model, not human)", "labelled_at": "2026-09-25T13:56:46+00:00"}
+{"item_id": "e94e42413ece", "label": "incorrect", "note": "does not name Arts. 82-84", "labeler": "claude-opus-5-5 (model, not human)", "labelled_at": "2026-09-25T13:56:46+00:00"}
+{"item_id": "cf5d3f85bfd8", "label": "partially_correct", "note": "6 of 7 derogations, misses (g) and compelling-interests route", "labeler": "claude-opus-5-5 (model, not human)", "labelled_at": "2026-09-25T13:56:46+00:00"}
+{"item_id": "ba568ebd78d0", "label": "correct", "note": "", "labeler": "claude-opus-5-5 (model, not human)", "labelled_at": "2026-09-25T13:56:46+00:00"}
+{"item_id": "0d409e2445fd", "label": "partially_correct", "note": "risk assessment/incident reporting right; misses adversarial testing, cybersecurity; invents high-risk duties", "labeler": "claude-opus-5-5 (model, not human)", "labelled_at": "2026-09-25T13:56:46+00:00"}
+{"item_id": "2d0e7110ec45", "label": "incorrect", "note": "answers 28(10) instead of Arts. 82-84", "labeler": "claude-opus-5-5 (model, not human)", "labelled_at": "2026-09-25T13:56:46+00:00"}
+{"item_id": "817c873df3e5", "label": "partially_correct", "note": "", "labeler": "claude-opus-5-5 (model, not human)", "labelled_at": "2026-09-25T13:56:46+00:00"}
+{"item_id": "d15f0081b2d5", "label": "incorrect", "note": "accepts the false premise (Recital 46 route)", "labeler": "claude-opus-5-5 (model, not human)", "labelled_at": "2026-09-25T13:56:46+00:00"}
+{"item_id": "aedefc7ed970", "label": "partially_correct", "note": "says certification bodies monitor codes (Art. 41 accredited bodies)", "labeler": "claude-opus-5-5 (model, not human)", "labelled_at": "2026-09-25T13:56:46+00:00"}
+{"item_id": "574bbb8e0fc1", "label": "partially_correct", "note": "", "labeler": "claude-opus-5-5 (model, not human)", "labelled_at": "2026-09-25T13:56:46+00:00"}
+{"item_id": "6303d7ae6ccd", "label": "partially_correct", "note": "misses Board/Commission steps for multi-state codes", "labeler": "claude-opus-5-5 (model, not human)", "labelled_at": "2026-09-25T13:56:46+00:00"}
+{"item_id": "27796efab290", "label": "correct", "note": "", "labeler": "claude-opus-5-5 (model, not human)", "labelled_at": "2026-09-25T13:56:46+00:00"}
+{"item_id": "ecb369a3cebd", "label": "correct", "note": "", "labeler": "claude-opus-5-5 (model, not human)", "labelled_at": "2026-09-25T13:56:46+00:00"}
+{"item_id": "da63a3ca41b8", "label": "correct", "note": "", "labeler": "claude-opus-5-5 (model, not human)", "labelled_at": "2026-09-25T13:56:46+00:00"}
+{"item_id": "f02579e5ed9e", "label": "partially_correct", "note": "TRA under 49(1)(a), 30(1)(j) wrong; core right", "labeler": "claude-opus-5-5 (model, not human)", "labelled_at": "2026-09-25T13:56:46+00:00"}
+{"item_id": "6a40d2a0041e", "label": "partially_correct", "note": "", "labeler": "claude-opus-5-5 (model, not human)", "labelled_at": "2026-09-25T13:56:46+00:00"}
+{"item_id": "72e4b4399863", "label": "correct", "note": "", "labeler": "claude-opus-5-5 (model, not human)", "labelled_at": "2026-09-25T13:56:46+00:00"}
+{"item_id": "a46e36bb7835", "label": "correct", "note": "", "labeler": "claude-opus-5-5 (model, not human)", "labelled_at": "2026-09-25T13:56:46+00:00"}
+{"item_id": "ec81a2dcf3ad", "label": "partially_correct", "note": "", "labeler": "claude-opus-5-5 (model, not human)", "labelled_at": "2026-09-25T13:56:46+00:00"}
+{"item_id": "532a0bcccd8b", "label": "correct", "note": "", "labeler": "claude-opus-5-5 (model, not human)", "labelled_at": "2026-09-25T13:56:46+00:00"}
+{"item_id": "12794f5c388e", "label": "partially_correct", "note": "many invented requirements; misses Art. 41 monitoring body", "labeler": "claude-opus-5-5 (model, not human)", "labelled_at": "2026-09-25T13:56:46+00:00"}
+{"item_id": "a94406546e8b", "label": "partially_correct", "note": "instruments right; 'law enforcement' derogation invented; misses enforceable-rights condition", "labeler": "claude-opus-5-5 (model, not human)", "labelled_at": "2026-09-25T13:56:46+00:00"}
+{"item_id": "dccfaa7300fb", "label": "correct", "note": "", "labeler": "claude-opus-5-5 (model, not human)", "labelled_at": "2026-09-25T13:56:46+00:00"}
+{"item_id": "32962cb59b8a", "label": "partially_correct", "note": "names no Art. 46 instrument", "labeler": "claude-opus-5-5 (model, not human)", "labelled_at": "2026-09-25T13:56:46+00:00"}
+{"item_id": "57a6103708d8", "label": "correct", "note": "", "labeler": "claude-opus-5-5 (model, not human)", "labelled_at": "2026-09-25T13:56:46+00:00"}

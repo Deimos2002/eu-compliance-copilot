@@ -1,0 +1,180 @@
+"""HTTP API and web page.
+
+    uvicorn copilot.api:app --reload
+
+Privacy by design: request logs record only an id, language, question length, status and
+latency, never the question text (users may type personal data; PII redaction is Milestone 2).
+"""
+from __future__ import annotations
+
+import logging
+import threading
+import time
+import uuid
+from contextlib import asynccontextmanager
+from pathlib import Path
+from typing import Literal
+
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.responses import HTMLResponse
+from pydantic import BaseModel, Field
+
+from copilot import ratelimit, telemetry
+from copilot.answer import DISCLOSURE, answer_question
+from copilot.config import CHUNKS
+from copilot.lakehouse import read_chunks
+from copilot.llm import LLMError
+from copilot.retrieval import BM25Index
+
+log = logging.getLogger("copilot.api")
+STATIC = Path(__file__).parent / "static"
+
+
+class Turn(BaseModel):
+    role: Literal["user", "assistant"]
+    content: str = Field(max_length=4000)
+
+
+class AskIn(BaseModel):
+    question: str = Field(min_length=2, max_length=2000)
+    lang: Literal["fr", "en"] | None = None
+    # Earlier exchanges of the conversation, kept by the client (the server stores nothing).
+    history: list[Turn] = Field(default_factory=list, max_length=12)
+
+
+INTERACTIVE_RETRIES, INTERACTIVE_BACKOFF_S = 2, 8.0
+
+RATE_LIMITED = {
+    "fr": "Vous avez posé beaucoup de questions en peu de temps. Merci de patienter un peu avant la suivante.",
+    "en": "You have asked many questions in a short time. Please wait a little before the next one.",
+}
+RATE_LIMITED["both"] = f"{RATE_LIMITED['en']} / {RATE_LIMITED['fr']}"
+
+
+def _fast_fail(obj, seen=None) -> None:
+    """A visitor should get the fallback answer in seconds, not wait out a rate limit: lower the retry budget
+    of the model client and of the embedder inside the (possibly wrapped) index. Batch evaluations keep theirs."""
+    seen = seen if seen is not None else set()
+    if obj is None or id(obj) in seen:
+        return
+    seen.add(id(obj))
+    if hasattr(obj, "max_retries"):
+        obj.max_retries = min(obj.max_retries, INTERACTIVE_RETRIES)
+        obj.max_backoff_s = INTERACTIVE_BACKOFF_S
+    for attr in ("base", "keyword", "vector", "embedder", "inner", "primary", "secondary"):
+        _fast_fail(getattr(obj, attr, None), seen)
+
+
+def create_app(index: BM25Index | None = None, llm=None, limiter: ratelimit.RateLimiter | None = None) -> FastAPI:
+    tracing = telemetry.setup()  # Application Insights when APPLICATIONINSIGHTS_CONNECTION_STRING is set
+    state = {"index": index, "llm": llm, "helper": llm}
+    limiter = limiter or ratelimit.from_env()
+    lock = threading.Lock()  # the warm-up thread and the first request must not build the index twice
+
+    def warm_up() -> None:
+        """Build the index and the model client as soon as the container starts, not on the first question:
+        after a scale-to-zero wake-up the visitor is still reading the page while this runs."""
+        t0 = time.monotonic()
+        try:
+            get_index()
+            get_llm()
+            get_helper()
+            log.info("warm-up done in %.1fs", time.monotonic() - t0)
+        except Exception as exc:  # never crash the server: the first request retries and reports the error
+            log.warning("warm-up failed (%s); will retry on the first request", str(exc)[:200])
+
+    @asynccontextmanager
+    async def lifespan(_app):
+        if state["index"] is None or state["llm"] is None or state["helper"] is None:
+            threading.Thread(target=warm_up, name="warm-up", daemon=True).start()
+        yield
+
+    app = FastAPI(title="Compliance Copilot", version="0.1.0", lifespan=lifespan)
+    if tracing:
+        try:
+            from opentelemetry.instrumentation.fastapi import FastAPIInstrumentor
+
+            FastAPIInstrumentor.instrument_app(app)
+        except ImportError:
+            pass
+
+    def get_index():
+        with lock:
+            return _get_index()
+
+    def _get_index():
+        if state["index"] is None:
+            if not CHUNKS.exists():
+                raise HTTPException(503, "corpus not built; run: python -m copilot.ingest")
+            from copilot.index import build_index, default_kind
+
+            try:
+                state["index"] = build_index(default_kind())
+            except LLMError as exc:  # embeddings key missing: fall back to keyword search
+                log.warning("hybrid retrieval unavailable (%s); using BM25", exc)
+                state["index"] = BM25Index(read_chunks(CHUNKS))
+            _fast_fail(state["index"])
+        return state["index"]
+
+    def get_llm():
+        with lock:
+            return _get_llm()
+
+    def _get_llm():
+        if state["llm"] is None:
+            from copilot.llm import from_env
+
+            try:
+                state["llm"] = from_env("answer")
+            except LLMError as exc:
+                raise HTTPException(503, f"LLM not configured: {exc}") from exc
+            _fast_fail(state["llm"])
+        return state["llm"]
+
+    def get_helper():
+        with lock:
+            if state["helper"] is None:
+                from copilot.llm import from_env
+
+                try:
+                    state["helper"] = from_env("helper")
+                except LLMError:
+                    state["helper"] = _get_llm()
+                _fast_fail(state["helper"])
+            return state["helper"]
+
+    @app.get("/", response_class=HTMLResponse)
+    def home() -> str:
+        return (STATIC / "index.html").read_text(encoding="utf-8")
+
+    @app.get("/api/health")
+    def health() -> dict:
+        llm = state["llm"]
+        return {
+            "status": "ok",
+            "corpus_built": CHUNKS.exists() or state["index"] is not None,
+            "ready": state["index"] is not None and state["llm"] is not None,
+            "provider": getattr(llm, "provider", None),
+            "model": getattr(llm, "model", None),
+            "disclosure": DISCLOSURE,
+        }
+
+    @app.post("/api/ask")
+    def ask(body: AskIn, request: Request) -> dict:
+        wait = limiter.check(ratelimit.client_key(request.headers.get("x-forwarded-for"),
+                                                  request.client.host if request.client else None))
+        if wait:
+            log.info("ask rate-limited wait=%.0fs", wait)
+            raise HTTPException(429, RATE_LIMITED.get(body.lang or "", RATE_LIMITED["both"]),
+                                headers={"Retry-After": str(int(wait) + 1)})
+        rid, t0 = uuid.uuid4().hex[:8], time.monotonic()
+        res = answer_question(body.question, index=get_index(), llm=get_llm(), lang=body.lang, guard=True,
+                              history=[t.model_dump() for t in body.history], helper=get_helper())
+        log.info("ask id=%s lang=%s qlen=%d turns=%d status=%s latency=%.2fs", rid, res.lang, len(body.question),
+                 len(body.history), res.status, time.monotonic() - t0)
+        return res.to_dict() | {"request_id": rid}
+
+    return app
+
+
+app = create_app()
