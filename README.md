@@ -16,8 +16,32 @@ Live demo: https://copilot-api.ashyisland-fb3eded8.italynorth.azurecontainerapps
 > This is general information, not legal advice. The assistant identifies itself as an AI system
 > (AI Act Art. 50) and declines questions outside the two regulations.
 
+## The problem
+
+Companies that build or deploy software in the EU now answer to two long, dense regulations: the GDPR (99
+articles, 173 recitals) and the EU AI Act (113 articles, 13 annexes, 180 recitals), whose obligations apply in
+stages from 2025 to 2027. The questions are concrete ("Must our chatbot say it is an AI?", "Is this a high-risk
+system?", "When do we need a DPIA?"), but the people asking, from product managers and developers to small
+teams without a lawyer, rarely have time to find the right article.
+
+General-purpose chatbots are the obvious shortcut, and they are unreliable in a specific way. They answer from
+memory, and for a recent law that memory is often a draft. The benchmark below shows it: without retrieval,
+`gpt-5-mini` answered AI Act questions from the 2021 Commission proposal, with wrong article numbers, missing
+application dates and misstated fines, in a confident tone that gives the reader no way to tell. In compliance,
+a wrong answer that looks right is worse than no answer.
+
+So the assistant has to meet four requirements:
+
+- **Grounded:** answer from the official texts only, in French or English.
+- **Checkable:** quote the article word for word, so the reader can verify the answer in seconds.
+- **Honest about limits:** say so, or decline, when the texts do not support an answer; flag any quotation
+  that does not match the source instead of showing it as fact.
+- **Cheap and transparent to run:** a small model, a hard daily budget, and an interface that identifies
+  itself as an AI system.
+
 ## Contents
 
+- [The problem](#the-problem)
 - [Results](#results)
 - [Features](#features)
 - [Architecture](#architecture)
