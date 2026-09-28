@@ -20,6 +20,8 @@ dependencies = [
 dev = ["pytest>=9,<10", "pytest-cov>=6", "ruff>=0.14", "mypy>=1.18"]
 # Tracing to Azure Application Insights (used in the container image).
 azure = ["azure-monitor-opentelemetry>=1.6,<2", "opentelemetry-instrumentation-fastapi"]
+# Publishing the benchmark to Langfuse (python -m copilot.evals.langfuse_sync); not used by the API.
+langfuse = ["langfuse>=3,<4"]
 
 [tool.setuptools.packages.find]
 include = ["copilot*"]

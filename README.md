@@ -158,7 +158,7 @@ flowchart LR
 | Infrastructure | Azure Container Apps and Jobs, Azure Files, Log Analytics, Application Insights, Bicep |
 | Delivery | GitHub Actions, GitHub Container Registry, Docker |
 | Quality | pytest (+ coverage), ruff, mypy, gitleaks, retrieval regression gate |
-| Observability | OpenTelemetry with GenAI semantic conventions |
+| Observability | OpenTelemetry with GenAI semantic conventions; Langfuse for evaluation runs |
 
 ## Getting started
 
@@ -197,6 +197,7 @@ from Container Apps settings in production. Any OpenAI-compatible provider works
 | `OPENAI_API_KEY`, `MISTRAL_API_KEY`, `GROQ_API_KEY`, `GEMINI_API_KEY` | Provider credentials | Container Apps secrets |
 | `COPILOT_DATA_DIR`, `COPILOT_CACHE_DIR` | Data and response-cache directories | `/data`, `/tmp/copilot-cache` |
 | `APPLICATIONINSIGHTS_CONNECTION_STRING` | Enables tracing | Container Apps secret |
+| `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY`, `LANGFUSE_HOST` | Publishing the benchmark to Langfuse (evaluation only) | unset |
 
 To change a model in production, update the environment; no rebuild is needed:
 
@@ -314,6 +315,7 @@ lessons learned are in [`docs/03-deployment.md`](docs/03-deployment.md).
 | Expert GDPR question set | append `--dataset claimrag` |
 | CI regression gate | `python -m copilot.evals.gate` |
 | Blind human labelling UI | `python -m copilot.evals.review serve` |
+| Publish the benchmark to Langfuse (no model call) | `python -m copilot.evals.langfuse_sync` |
 
 There are two question sets: 39 draft FR/EN questions (answerable, unanswerable and false-premise, with gold
 articles validated against the official titles) and 146 expert-validated GDPR questions from ClaimRAG-LAW
@@ -325,6 +327,24 @@ The LLM judge was compared with blind labels from a second model family on 57 an
 pre-registered holdout. One judging rule proved too harsh and was removed, which raised agreement from κ 0.36 to
 0.45; a structured alternative judge was tested and rejected. Details are in
 [`eval/judge_review/README.md`](eval/judge_review/README.md).
+
+### In Langfuse
+
+`python -m copilot.evals.langfuse_sync` publishes the `gpt-5-mini` benchmark to a Langfuse project (install
+with `pip install -e ".[langfuse]"` and set the three `LANGFUSE_*` variables):
+
+- **Dataset.** `copilot-benchmark` holds the 39 draft questions, with the expected behaviour (answer, refuse,
+  correct the premise) and the gold articles.
+- **Runs.** Two dataset runs, the live RAG copilot and `gpt-5-mini` without retrieval, compared question by
+  question in Langfuse's run comparison.
+- **Traces.** Each question is a trace with the answer, its status, its citations and quotations, the model,
+  tokens and latency.
+- **Scores.** The deterministic checks (quotations verified, gold article cited, citation validity, declined
+  when out of scope, wrong references for closed-book) and the second model's verdict, as a category and a
+  number, with its note and the labeller recorded (a model, not a lawyer).
+
+Nothing is re-asked: answers come from the saved runs and verdicts from `eval/benchmarks/`, so publishing costs
+no model call. The live API is not traced to Langfuse; users' questions are never sent to it.
 
 <details>
 <summary>Retrieval results</summary>
@@ -376,7 +396,7 @@ answers 8; neither gives an incorrect answer.
 .venv/Scripts/mypy                                 # type check
 ```
 
-The 96 tests run offline with a deterministic fake model. They cover ingestion, retrieval, the verifier, the
+The 99 tests run offline with a deterministic fake model. They cover ingestion, retrieval, the verifier, the
 pipeline, guardrails, PII redaction, conversation handling, rate limiting, budget and fallback logic, the judge
 and the API. Coverage is 62 % overall and 92 to 100 % on the modules in the request path (verifier, guard,
 retrieval, PII, pipeline, rate limiter). On every push, CI runs lint, type checks, the tests, a secret scan,
@@ -396,7 +416,7 @@ copilot/
   pii.py           personal-data redaction
   llm.py           provider client, cache, retries, budget cap, fallback
   judge.py         LLM judge
-  evals/           datasets, metrics, runner, CI gate, labelling tool
+  evals/           datasets, metrics, runner, CI gate, labelling tool, Langfuse publishing
   api.py           FastAPI application
   static/          web client
   telemetry.py     OpenTelemetry setup

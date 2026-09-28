@@ -30,7 +30,8 @@ def setup() -> bool:
         log.warning("APPLICATIONINSIGHTS_CONNECTION_STRING set but the 'azure' extra is not installed; tracing off")
         return False
     configure_azure_monitor(connection_string=conn)
-    _tracer = trace.get_tracer("compliance-copilot")
+    # get_tracer exists at runtime; opentelemetry-api's lazy exports hide it from mypy when the package is installed.
+    _tracer = trace.get_tracer("compliance-copilot")  # type: ignore[attr-defined, unused-ignore]
     return True
 
 
