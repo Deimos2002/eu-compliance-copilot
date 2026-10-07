@@ -16,6 +16,7 @@ from __future__ import annotations
 
 from copilot.answer import parse_json
 from copilot.llm import LLM, LLMError
+from copilot.status import is_declined, is_failure
 
 VERDICTS = ("correct", "partially_correct", "incorrect", "refused", "error")
 MAX_PROVISION_CHARS = 9000
@@ -73,9 +74,9 @@ def judge_answer(
     reference_answer: str | None,
     llm: LLM,
 ) -> dict:
-    if status == "error":
+    if is_failure(status):
         return {"verdict": "error", "rationale": "pipeline error", "judged": False}
-    if status in ("refused", "unverified"):
+    if is_declined(status):
         return {"verdict": "refused", "rationale": f"pipeline status {status}", "judged": False}
     if not provision:
         return {"verdict": "error", "rationale": "no provision text for gold refs", "judged": False}

@@ -53,7 +53,7 @@ def test_null_string_contradiction_is_ignored():
 
 def test_refusals_and_errors_skip_the_judge():
     llm = _judge({"verdict": "correct"})
-    for status, verdict in (("refused", "refused"), ("unverified", "refused"), ("error", "error")):
+    for status, verdict in (("refused", "refused"), ("unverified", "refused"), ("error", "error"), ("unavailable", "error")):
         out = judge_answer(question="q", answer="a", status=status, qtype="answerable", provision="p", reference_answer=None, llm=llm)
         assert out["verdict"] == verdict and not out["judged"]
     assert llm.calls == []

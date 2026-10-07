@@ -126,7 +126,7 @@ _REF = re.compile(r"\b(GDPR|RGPD|AI\s*Act|AIA|R[èe]glement\s+IA)\s*,?\s*(?:Art(
 class AnswerResult:
     question: str
     lang: str
-    status: str  # verified | partially_verified | unverified | refused | error
+    status: str  # one of copilot.status.RAG
     answer: str
     citations: list[dict] = field(default_factory=list)
     rejected: list[dict] = field(default_factory=list)

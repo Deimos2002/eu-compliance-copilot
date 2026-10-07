@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import statistics
 
+from copilot.status import RAG, is_answered, is_failure
+
 
 def retrieval_row(q: dict, hits: list, ks=(1, 3, 6)) -> dict:
     refs = [h.chunk["article_ref"] for h in hits]
@@ -75,7 +77,7 @@ def summarize(mode: str, rows: list[dict]) -> dict:
             s[f"hit@{k}"] = _rate(with_gold, f"hit@{k}")
         s["mrr"] = round(statistics.fmean(r["rr"] for r in with_gold), 3) if with_gold else None
         return s
-    answered = lambda rs: [r for r in rs if r["status"] not in ("refused", "error")]  # noqa: E731
+    answered = lambda rs: [r for r in rs if is_answered(r["status"])]  # noqa: E731
     s["answerable"] = {
         "answered_rate": round(len(answered(by_type["answerable"])) / max(1, len(by_type["answerable"])), 3),
         "gold_cited_rate": _rate(by_type["answerable"], "gold_cited"),
@@ -88,7 +90,7 @@ def summarize(mode: str, rows: list[dict]) -> dict:
     for doc in ("GDPR", "AI Act"):
         rs = [r for r in by_type["answerable"] if r["gold_refs"] and r["gold_refs"][0].startswith(doc)]
         s["answerable_by_doc"][doc] = {"n": len(rs), "gold_cited_rate": _rate(rs, "gold_cited")}
-    s["errors"] = sum(r["status"] == "error" for r in rows)
+    s["errors"] = sum(is_failure(r["status"]) for r in rows)
     judged = [r for r in with_gold if "judge" in r]
     if judged:
         s["judge"] = {}
@@ -106,7 +108,7 @@ def summarize(mode: str, rows: list[dict]) -> dict:
                 "judge_version": sorted({r["judge"].get("judge_version", "v1") for r in rs if r["judge"].get("judged")}),
             }
     if mode == "rag":
-        s["status_counts"] = {k: sum(r["status"] == k for r in rows) for k in ("verified", "partially_verified", "unverified", "refused", "error")}
+        s["status_counts"] = {k: sum(r["status"] == k for r in rows) for k in RAG}
         total_cit = sum(r["n_valid_citations"] + r["n_rejected_citations"] for r in rows)
         s["citation_validity"] = round(sum(r["n_valid_citations"] for r in rows) / total_cit, 3) if total_cit else None
     else:
