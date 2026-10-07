@@ -11,15 +11,17 @@ Needs LANGFUSE_PUBLIC_KEY, LANGFUSE_SECRET_KEY and LANGFUSE_HOST in .env and the
 """
 from __future__ import annotations
 
+import contextlib
 import datetime as dt
 import json
 import os
 import sys
+import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 from types import SimpleNamespace
-from typing import Any
+from typing import Any, TypeVar
 
 from copilot.config import EVAL_DIR, RESULTS, load_dotenv
 from copilot.evals import dataset, metrics
@@ -128,17 +130,41 @@ def load_labels() -> dict[str, dict[str, dict]]:
 
 # --- publishing (client-agnostic, tested with a fake) --------------------------------------------------------
 
+T = TypeVar("T")
+RATE_LIMIT_ATTEMPTS = 6
+
+
+def _rate_limited(sleep: Callable[[float], None], call: Callable[..., T], *args: Any, **kwargs: Any) -> T:
+    """Langfuse caps API calls per minute (100 on the free plan) and a full publish needs more:
+    on a 429, wait as long as it says and try again."""
+    for attempt in range(RATE_LIMIT_ATTEMPTS):
+        try:
+            return call(*args, **kwargs)
+        except Exception as exc:
+            if getattr(exc, "status_code", None) != 429 or attempt == RATE_LIMIT_ATTEMPTS - 1:
+                raise
+            body = getattr(exc, "body", None)
+            details = body.get("details") if isinstance(body, dict) else None
+            sleep(float((details or {}).get("retryAfterSeconds") or 60) + 1)
+    raise AssertionError("unreachable")
+
+
+def _enter(stack: contextlib.ExitStack, open_context: Callable[..., Any], **kwargs: Any) -> Any:
+    """A fresh context each attempt: a context manager whose entry failed cannot be entered again."""
+    return stack.enter_context(open_context(**kwargs))
+
+
 def publish(client, questions: list[dict], runs: dict[str, dict[str, dict]], labels: dict[str, dict[str, dict]],
-            run_names: dict[str, str], metadata: dict) -> dict[str, dict]:
+            run_names: dict[str, str], metadata: dict, sleep: Callable[[float], None] = time.sleep) -> dict[str, dict]:
     """Create the dataset, then one dataset run per configuration with a generation and the scores per item."""
     by_id = {q["id"]: q for q in questions}
-    client.create_dataset(name=DATASET, metadata=metadata,
-                          description="GDPR and EU AI Act questions (FR/EN): answerable, unanswerable and false-premise, "
-                                      "with the expected articles.")
+    _rate_limited(sleep, client.create_dataset, name=DATASET, metadata=metadata,
+                  description="GDPR and EU AI Act questions (FR/EN): answerable, unanswerable and false-premise, "
+                              "with the expected articles.")
     for qid, (inp, expected, meta) in items(questions).items():
-        client.create_dataset_item(dataset_name=DATASET, id=f"{DATASET}-{qid}", input=inp, expected_output=expected,
-                                   metadata=meta | {"qid": qid})
-    ds = client.get_dataset(DATASET)
+        _rate_limited(sleep, client.create_dataset_item, dataset_name=DATASET, id=f"{DATASET}-{qid}", input=inp,
+                      expected_output=expected, metadata=meta | {"qid": qid})
+    ds = _rate_limited(sleep, client.get_dataset, DATASET)
     build: dict[str, Callable[[dict, dict], Answer]] = {"rag": rag_answer, "closed_book": closed_answer}
     summary: dict[str, dict] = {}
     for mode, run_name in run_names.items():
@@ -149,7 +175,9 @@ def publish(client, questions: list[dict], runs: dict[str, dict[str, dict]], lab
                 continue  # an item left from an earlier version of the question set, or no answer in this run
             q, label = by_id[key], labels[mode].get(key)
             ans = build[mode](q, runs[mode][key])
-            with item.run(run_name=run_name, run_metadata=metadata | {"mode": mode}) as root:
+            with contextlib.ExitStack() as stack:
+                # the run item is created on entering the run, before it yields: a rejected entry is safe to retry
+                root = _rate_limited(sleep, _enter, stack, item.run, run_name=run_name, run_metadata=metadata | {"mode": mode})
                 with client.start_as_current_observation(
                         name="answer", as_type="generation", model=ans.model, input=item.input, output=ans.output,
                         usage_details={"input": int(ans.usage.get("input_tokens", 0)),

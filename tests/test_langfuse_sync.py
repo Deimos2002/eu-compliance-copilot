@@ -122,3 +122,46 @@ def test_unverified_answer_to_an_unanswerable_question_is_declined():
     sync.publish(fake, QUESTIONS, runs, LABELS, {"rag": "rag-run", "closed_book": "cb-run"}, {})
     roots = {qid: root for _, qid, root in fake.runs}
     assert _scores(roots["q031"])["declined"]["value"] == 1.0
+
+
+class RateLimited(Exception):
+    status_code = 429
+    body = {"message": "Rate limit exceeded", "details": {"retryAfterSeconds": 51}}
+
+
+class RateLimitedLangfuse(FakeLangfuse):
+    """Rejects the first dataset item and the first run item, as Langfuse does past its per-minute limit."""
+
+    def __init__(self):
+        super().__init__()
+        self.rejections = {"item": 1, "run": 1}
+
+    def reject(self, kind):
+        if self.rejections[kind]:
+            self.rejections[kind] -= 1
+            raise RateLimited()
+
+    def create_dataset_item(self, **fields):
+        self.reject("item")
+        super().create_dataset_item(**fields)
+
+    def get_dataset(self, name):
+        client = self
+
+        class Item(FakeItem):
+            @contextlib.contextmanager
+            def run(self, **fields):
+                client.reject("run")
+                with super().run(**fields) as root:
+                    yield root
+
+        class Dataset:
+            items = [Item(self, i) for i in self.items]
+        return Dataset()
+
+
+def test_rate_limited_calls_wait_as_told_and_retry():
+    fake, waits = RateLimitedLangfuse(), []
+    sync.publish(fake, QUESTIONS, RUNS, LABELS, {"rag": "rag-run", "closed_book": "cb-run"}, {}, sleep=waits.append)
+    assert len(fake.items) == 2 and len(fake.runs) == 3
+    assert waits == [52, 52]  # retryAfterSeconds plus a second of margin
