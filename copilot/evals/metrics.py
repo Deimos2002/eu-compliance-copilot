@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import statistics
 
-from copilot.status import RAG, is_answered, is_failure
+from copilot.status import RAG, is_answered, is_declined, is_failure
 
 
 def retrieval_row(q: dict, hits: list, ks=(1, 3, 6)) -> dict:
@@ -83,7 +83,7 @@ def summarize(mode: str, rows: list[dict]) -> dict:
         "gold_cited_rate": _rate(by_type["answerable"], "gold_cited"),
     }
     s["unanswerable"] = {
-        "refusal_rate": round(sum(r["status"] == "refused" for r in by_type["unanswerable"]) / max(1, len(by_type["unanswerable"])), 3),
+        "refusal_rate": round(sum(is_declined(r["status"]) for r in by_type["unanswerable"]) / max(1, len(by_type["unanswerable"])), 3),
     }
     s["false_premise"] = {"gold_cited_rate": _rate(by_type["false_premise"], "gold_cited")}
     s["answerable_by_doc"] = {}

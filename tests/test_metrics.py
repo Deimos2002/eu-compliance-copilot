@@ -21,3 +21,8 @@ def test_provider_outages_are_errors_and_every_status_is_counted():
 
 def test_an_unknown_status_is_not_counted_as_answered():
     assert summarize("rag", [_row("verifed")])["answerable"]["answered_rate"] == 0.0
+
+
+def test_unverified_counts_as_a_refusal_of_an_unanswerable_question():
+    rows = [_row("refused", "unanswerable"), _row("unverified", "unanswerable"), _row("verified", "unanswerable")]
+    assert summarize("rag", rows)["unanswerable"]["refusal_rate"] == 0.667
