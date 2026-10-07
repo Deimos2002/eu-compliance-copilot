@@ -23,6 +23,7 @@ from typing import Any
 
 from copilot.config import EVAL_DIR, RESULTS, load_dotenv
 from copilot.evals import dataset, metrics
+from copilot.status import is_declined
 
 DATASET = "copilot-benchmark"
 RUNS_DIR = RESULTS / "evals" / "runs"
@@ -90,7 +91,7 @@ def rag_answer(q: dict, saved: dict) -> Answer:
         scores.append(("citation_validity", row["n_valid_citations"] / total, "NUMERIC",
                        "; ".join(row["rejected_reasons"]) or None))
     if q["type"] == "unanswerable":
-        scores.append(("declined", float(row["status"] == "refused"), "BOOLEAN", None))
+        scores.append(("declined", float(is_declined(row["status"])), "BOOLEAN", None))
     output = {"answer": res.answer, "status": res.status,
               "citations": [{"ref": c["ref"], "quote": c.get("quote", "")} for c in res.citations]}
     return Answer(res.answer, res.status, saved.get("model", "gpt-5-mini"), res.usage, scores + usage_scores(res.usage), output)
@@ -102,7 +103,7 @@ def closed_answer(q: dict, row: dict) -> Answer:
         scores.append(("gold_cited", float(bool(row.get("gold_cited"))), "BOOLEAN", ", ".join(row.get("cited_refs") or []) or None))
         scores.append(("wrong_refs", float(len(row.get("wrong_refs") or [])), "NUMERIC", ", ".join(row.get("wrong_refs") or []) or None))
     if q["type"] == "unanswerable":
-        scores.append(("declined", float(row.get("status") == "refused"), "BOOLEAN", None))
+        scores.append(("declined", float(is_declined(row.get("status", ""))), "BOOLEAN", None))
     usage = row.get("usage") or {}
     output = {"answer": row.get("answer", ""), "status": row.get("status"), "cited_refs": row.get("cited_refs")}
     return Answer(row.get("answer", ""), row.get("status", ""), "gpt-5-mini", usage, scores + usage_scores(usage), output)

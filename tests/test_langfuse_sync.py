@@ -114,3 +114,11 @@ def test_saved_runs_match_the_question_set():
 
     runs, ids = sync.load_runs(), {q["id"] for q in dataset.load("draft")}
     assert set(runs["rag"]) == ids and set(runs["closed_book"]) == ids
+
+
+def test_unverified_answer_to_an_unanswerable_question_is_declined():
+    runs = {"rag": {"q031": {"status": "unverified", "answer": "", "citations": [], "rejected": [], "usage": {}}}, "closed_book": {}}
+    fake = FakeLangfuse()
+    sync.publish(fake, QUESTIONS, runs, LABELS, {"rag": "rag-run", "closed_book": "cb-run"}, {})
+    roots = {qid: root for _, qid, root in fake.runs}
+    assert _scores(roots["q031"])["declined"]["value"] == 1.0
