@@ -44,3 +44,15 @@ def test_data_and_cache_dirs_are_overridable(tmp_path):
         env=env, capture_output=True, text=True, check=True,
     ).stdout.splitlines()
     assert out[0].startswith(str(tmp_path / "d")) and out[1] == str(tmp_path / "c")
+
+
+def test_app_emits_its_own_info_logs():
+    """Uvicorn configures only its own loggers, so without this the request log line
+    (id, language, status, latency) and every other copilot INFO record is dropped in the container."""
+    import logging
+
+    from copilot.api import create_app
+
+    create_app(index=object(), llm=object())
+    assert logging.getLogger("copilot.api").isEnabledFor(logging.INFO)
+    assert logging.getLogger("copilot").handlers

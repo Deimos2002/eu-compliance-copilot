@@ -39,6 +39,9 @@ jobs:
   secrets:
     # Fails the build if a credential (API key, token) appears anywhere in the git history.
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read  # on pull requests gitleaks-action lists the PR's commits; without this it gets a 403
     steps:
       - uses: actions/checkout@v4
         with:

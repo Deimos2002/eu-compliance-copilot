@@ -65,7 +65,19 @@ def _fast_fail(obj, seen=None) -> None:
         _fast_fail(getattr(obj, attr, None), seen)
 
 
+def _configure_logging() -> None:
+    """Uvicorn configures only its own loggers, so copilot.* INFO records (the request log line, warm-up)
+    were dropped. Only the copilot logger is raised to INFO: the root stays at WARNING so libraries stay quiet."""
+    logger = logging.getLogger("copilot")
+    if not logger.handlers:
+        handler = logging.StreamHandler()
+        handler.setFormatter(logging.Formatter("%(asctime)s %(levelname)s %(name)s %(message)s"))
+        logger.addHandler(handler)
+    logger.setLevel(logging.INFO)
+
+
 def create_app(index: BM25Index | None = None, llm=None, limiter: ratelimit.RateLimiter | None = None) -> FastAPI:
+    _configure_logging()
     tracing = telemetry.setup()  # Application Insights when APPLICATIONINSIGHTS_CONNECTION_STRING is set
     state = {"index": index, "llm": llm, "helper": llm}
     limiter = limiter or ratelimit.from_env()
