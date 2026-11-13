@@ -112,3 +112,30 @@ model (`gpt-5-mini`), same questions, same retriever. Both runs were graded on t
 **Caveats.** 25 questions; one grader, a model, who knew which answer came from which pipeline; the baseline
 labels above came from a different model, which is why the baseline was re-run and re-graded instead of
 reused. The raw responses are not committed (like every other run).
+
+## After the output-budget fix (commit `ee3eb4d`)
+
+**Date:** 2026-11-13, the same day. The same 25 questions were asked a third time on the version with the
+6,000-token answer budget and the truncation fallback. Same model and grader. Labels:
+`gpt5mini_live_v4_budget6000_subset.claude-fable-5-2.jsonl`.
+
+| 25 questions | Correct | Partially correct | Incorrect | No answer | Tokens per question | Model latency |
+|---|---:|---:|---:|---:|---:|---:|
+| Paragraph context (v3, `7216ee1`) | 18 | 7 | 0 | 0 | 2,570 | 6.9 s |
+| Whole articles, 2,500-token budget (`a2c1641`) | 22 | 2 | 0 | 1 | 3,720 | 8.1 s |
+| Whole articles, 6,000-token budget (`ee3eb4d`) | **23** | 2 | 0 | **0** | 4,010 | 10.5 s |
+
+- **Both budget failures are gone.** q018 now lists all eight prohibited practices and q028 lists the Art. 10(2)
+  practices including the bias examination; all 25 answers came from `gpt-5-mini`, none from the fallback
+  model. q018 used 3,364 output tokens, more than the old 2,500 budget, which confirms the cause.
+- **Six of the seven partial answers are now complete.** q016 (consent) is still partial: it omits "freely
+  given" and Art. 7(4) and mixes in the AI Act's consent for real-world testing.
+- **One answer that had been correct is now partial.** q024 (application dates) gave 2 August 2026 and only
+  alluded to the other dates, which both earlier runs had listed. The article was in context each time, so
+  this is the model summarising, not retrieval. With one run per version it cannot be told apart from
+  run-to-run variation.
+- **More quotations, more slips.** Three answers were shown as partially verified because one long quotation
+  in each did not match word for word (none in the paragraph-context run).
+- **Cost against the start:** +56% tokens per question and 3.6 s more model latency.
+
+The caveats above apply unchanged, and this third grading was done knowing the earlier grades.
