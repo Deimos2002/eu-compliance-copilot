@@ -457,6 +457,26 @@ def test_truncated_json_completion_is_a_provider_failure(monkeypatch):
         OpenAICompatLLM("openai", "gpt-5-mini", use_cache=False, max_retries=0).complete([{"role": "user", "content": "q"}])
 
 
+@pytest.mark.parametrize(("provider", "expected"), [("openai", 6000), ("azure", 6000), ("mistral", None)])
+def test_every_paid_provider_gets_the_long_answer_budget(index, provider, expected):
+    """Regression (live, Azure): the budget was keyed on the name "openai", so on Azure long answers ran out at
+    the default 1,500 tokens and the fallback model answered instead."""
+    inner, seen = _fake_from_sources(), {}
+
+    class Recorder:
+        model = "m"
+
+        def __init__(self):
+            self.provider = provider
+
+        def complete(self, messages, **kw):
+            seen.update(kw)
+            return inner.complete(messages)
+
+    answer_question("personal data breach notification", index=index, llm=Recorder())
+    assert seen.get("max_tokens") == expected
+
+
 def test_azure_provider_uses_the_resource_endpoint_and_stays_under_the_token_cap(monkeypatch):
     import httpx
 
