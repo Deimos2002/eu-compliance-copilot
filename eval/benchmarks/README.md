@@ -69,3 +69,46 @@ Caveats: 14 questions; the pipeline also changed (v2 → v3) between the two run
   do match would turn this into a verified answer without weakening the check.
 - **Cosmetic:** internal source labels ("S11") in the text (q008); q034's good correction is labelled
   "refused"; one prompt rule echoed into an answer (q034).
+
+## Whole-article context (pipeline v4): before and after on the same day
+
+**Date:** 2026-11-13. **Question:** does giving the model the two best-ranked articles whole fix the incomplete
+enumerations above, and does it break anything that worked?
+
+**Method.** 25 of the 27 answerable questions (the 7 graded partially correct and 18 of the 20 graded correct;
+the per-client limit is 25 questions a day) were asked through the public API twice on the same day: first on
+the paragraph-context pipeline (commit `7216ee1`), then on the whole-article pipeline (commit `a2c1641`). Same
+model (`gpt-5-mini`), same questions, same retriever. Both runs were graded on the scale above by one model
+(Claude Fable 5.2) reading the two answers side by side against the article text. Labels:
+`gpt5mini_live_v3_subset.claude-fable-5-2.jsonl` and `gpt5mini_live_v4_subset.claude-fable-5-2.jsonl`.
+
+| 25 questions | Correct | Partially correct | Incorrect | No answer |
+|---|---:|---:|---:|---:|
+| Paragraph context (v3) | 18 | 7 | 0 | 0 |
+| Whole-article context (v4) | **22** | 2 | 0 | 1 |
+
+| The 7 previously partial answers | Before | After |
+|---|---|---|
+| q006 DPIA: Art. 35(3) cases | missing | **listed** |
+| q010 processor contract: 28(3)(f)-(h) | missing | **all of (a)-(h)** |
+| q013 transfers: Art. 46(2) instruments | missing | **all six** |
+| q021 high-risk: Art. 6(3) conditions | missing | **all four, plus the profiling rule** |
+| q016 consent: freely given, 7(4) | present, mixed with AI Act testing consent | AI Act noise gone, 7(4) now missing |
+| q018 prohibited practices | (a)-(c) of eight | fallback model answered: (a), (b), (h) |
+| q028 training data: Art. 10(2) | missing | **no answer** (error shown) |
+
+- **The 18 correct answers all stayed correct**, and nine of them gained a provision the earlier answer
+  lacked (for example the Art. 17(3) exceptions, the Art. 22(3) safeguards, the two-day reporting case of
+  Art. 73(3)).
+- **Cost.** Sources per answer 11.0 to 18.7; tokens per question 2,570 to 3,720 (+45%); model latency 6.9 s to
+  8.1 s.
+- **Two new failures, one cause.** With more context, `gpt-5-mini` twice ran out of its 2,500-token output
+  budget: once it returned nothing, so the free fallback model answered (q018, 5 quotations rejected), and once
+  it was cut off mid-JSON and the user was shown a parsing error (q028). The budget is now 6,000 tokens and a
+  truncated completion is handed to the fallback model like an empty one. **That fix has not been
+  re-benchmarked**: the table above describes commit `a2c1641`, before it.
+- **Still open:** q016 shows that a complete article in context does not guarantee a complete answer.
+
+**Caveats.** 25 questions; one grader, a model, who knew which answer came from which pipeline; the baseline
+labels above came from a different model, which is why the baseline was re-run and re-graded instead of
+reused. The raw responses are not committed (like every other run).

@@ -80,9 +80,32 @@ numbers (Art. 52 instead of Art. 50), restricts chatbot disclosure to "high-risk
 dates and misstates the fine tiers. With retrieval, none of the five incorrect answers remain.
 
 The model has memorised the GDPR, so it answers those questions accurately without retrieval and often lists
-more items. Retrieval adds quotations a reader can check, but the copilot sometimes shortens long enumerations
-to their first items, which is the main open issue. Without retrieval the model also answers out-of-scope
-questions (French CCTV rules, VAT) from memory; the copilot declines them.
+more items. Retrieval adds quotations a reader can check, but the copilot shortened long enumerations to their
+first items: every one of the seven partially correct answers was missing provisions from the same article.
+Without retrieval the model also answers out-of-scope questions (French CCTV rules, VAT) from memory; the
+copilot declines them.
+
+### Whole-article context: before and after
+
+The cause of those partial answers was the context, not the model: retrieval works on paragraphs, so the model
+saw only part of the article it was answering from. The pipeline now searches on paragraphs and answers from
+whole articles. 25 of the answerable questions were asked on the same day before and after that change, with
+the same model, and graded side by side by one model (Claude Fable 5.2):
+
+| 25 questions, `gpt-5-mini` | Correct | Partially correct | Incorrect | No answer |
+|---|---:|---:|---:|---:|
+| Paragraph context | 18 | 7 | 0 | 0 |
+| Whole-article context | 22 | 2 | 0 | 1 |
+
+Four of the seven partial answers became complete (the Art. 35(3) cases, points (f) to (h) of Art. 28(3), the
+Art. 46(2) transfer instruments, the Art. 6(3) conditions). All 18 correct answers stayed correct and nine
+gained a provision they lacked. The price is 45% more tokens per question and about one second more latency.
+
+Two answers got worse, for one reason: with more context the model twice ran out of its output budget, once
+leaving the answer to the fallback model and once failing outright. The budget has since been raised and a
+cut-off completion now goes to the fallback model, but that fix has not been re-benchmarked, so the table
+describes the pipeline before it. The grader knew which answer came from which pipeline. Details:
+[`eval/benchmarks/`](eval/benchmarks/README.md).
 
 The same pattern holds for the free `ministral-8b` model and with a second grader (Groq `gpt-oss-120b`). The
 question sets are small, the graders are models rather than lawyers, and the two graders agree at κ = 0.48.
@@ -116,7 +139,8 @@ flowchart LR
         G -- "off topic / noise" --> D["Decline"]
         G -- ok --> RW["Follow-up rewriting<br/>(helper model)"]
         RW --> S["Hybrid retrieval<br/>BM25 + vectors (RRF)<br/>provision-diverse"]
-        S --> L["Answer model<br/>JSON: answer + quotations"]
+        S --> X["Context expansion<br/>two best articles, whole,<br/>in reading order"]
+        X --> L["Answer model<br/>JSON: answer + quotations"]
         L --> VF["Citation verifier<br/>(deterministic)"]
         VF --> A["Verified / partially verified /<br/>unverified answer"]
     end
@@ -136,16 +160,57 @@ flowchart LR
 | Verification | `copilot/verify.py` | Each quotation must come from a retrieved source and match it verbatim (whitespace, typographic quotes, hyphen variants and case normalised; ordered elisions allowed). The displayed quotation is rebuilt from the official text |
 | Status | `copilot/answer.py` | `verified`, `partially_verified`, `unverified`, `refused`, `off_topic`, `clarify`, `unavailable` |
 
-### Design decisions
+### Design decisions and what each one buys
 
-- Quotations are checked by string matching against the retrieved text. No model is asked whether a quotation
-  is genuine, so the check gives the same result every time.
-- The index lives in in-memory DuckDB. 2,818 chunks and their 1,024-dimension vectors fit in memory and cost
-  nothing to operate; the retriever interface (`search(query, lang, k)`) keeps a later move to pgvector local
-  to one module.
-- Every model call goes through one OpenAI-compatible client, so switching models is a configuration change.
-- Retrieval changes must pass a CI gate on hit@6 and MRR. Answer-quality changes are evaluated against a
-  closed-book baseline with a judge that was checked against a second grader.
+The pipeline is a fixed workflow, not an autonomous agent. Every question takes the same path, the model is
+called at most three times (guard, rewrite, answer), and every step that can be deterministic is. For a
+compliance assistant, a predictable path that can be measured step by step is worth more than a model that
+decides its own steps. Each choice below is listed with the reason for it and the measurement behind it.
+Where a choice was not measured on its own, that is stated.
+
+**Retrieval: finding the right provision**
+
+| Decision | Why | Measured effect |
+|---|---|---|
+| Answer from retrieved text, not from the model's memory | The model's memory of a recent law is a draft of it | AI Act, same model: correct answers 1 to 9 of 12, incorrect 5 to 0. On the GDPR, which the model has memorised, retrieval did not help: 10 correct against 13 closed-book |
+| Chunk by legal structure (one paragraph per chunk, long paragraphs split at point boundaries) | A citation must point at a provision a reader can open, such as Art. 17(1) | Not measured against fixed-size chunks |
+| Index each chunk with its header ("GDPR — Article 17: Right to erasure") | A bare "paragraph 2" is findable only through its article's title | Not measured on its own |
+| Hybrid search: BM25 and embeddings fused by reciprocal rank | Keyword search finds exact legal terms, embeddings find paraphrases and cross-language matches | MRR 0.69 (BM25) to 0.80; hit@1 0.58 to 0.73; hit@6 0.88 to 0.94 |
+| One chunk per provision, five of six slots reserved for articles | One long article used to fill the whole context; recitals explain but do not bind | ClaimRAG hit@6 0.63 to 0.74, MRR 0.43 to 0.46; draft hit@3 0.88 to 1.00 |
+| Search on paragraphs, answer from whole articles | A paragraph is precise to search but incomplete to answer from: the cases, exceptions and list items of one rule sit in other paragraphs. All seven "partially correct" benchmark answers had an incomplete article in context | Whole gold article in context: 14% to 83% (draft), 8% to 51% (ClaimRAG), for a context 1.7 times larger. Effect on graded answers: see Results |
+
+**Generation and verification: not saying more than the text does**
+
+| Decision | Why | Measured effect |
+|---|---|---|
+| The model returns JSON with word-for-word quotations | A quotation can be checked; a paraphrase cannot | Enables the verifier below |
+| A deterministic verifier checks every quotation by string matching | Asking a model whether a quotation is genuine gives a different answer on different days; string matching gives the same one every time | No answer graded incorrect out of 27. Cost: one correct answer was withheld because its long quotations dropped a few words |
+| The displayed quotation is rebuilt from the official text | The model's own words must never appear inside a "verified" quotation | By construction |
+| Statuses instead of a single answer (`verified`, `partially_verified`, `unverified`, `refused`) | A wrong answer that looks right is worse than no answer | Unanswerable questions declined 3 of 3; the false-premise question was corrected |
+| Input guard: vocabulary check first, model classifier second | Most real questions contain legal vocabulary, so they pass without a model call; the rest need judgement | Out-of-scope questions (French CCTV rules, VAT) declined; the same model without the pipeline answered both from memory |
+| Follow-ups are rewritten into standalone questions; history is context, never a source | Retrieval needs to know what "and the fines?" refers to, and a forged earlier turn must not become citable | Not measured on a benchmark; covered by tests |
+
+**Operations: staying cheap, private and available**
+
+| Decision | Why | Measured effect |
+|---|---|---|
+| A small paid model (`gpt-5-mini`) for answers, a free one as fallback | Quality where it shows, with a ceiling on spend | Same 14 questions and grader: 11 correct against 8 for the free model, none incorrect for either |
+| A persistent daily token cap, a per-client rate limit, a response cache | A public page with a paid model behind it needs a hard budget | The cap was reached during the benchmark and the fallback model took over, as designed |
+| Extractive fallback when every model is unavailable | Retrieval still works without a model, so the user still gets the official passages | Covered by tests |
+| In-memory DuckDB index, no database server | 2,818 chunks and their vectors fit in memory; a server would cost money and add a failure mode. The `search(query, lang, k)` interface keeps a move to pgvector local to one module | Index and clients ready 0.8 s after the process starts (production log) |
+| Scale to zero, one replica at most | It runs inside a free grant; the rate limiter and the budget live in one process, so scaling out needs a shared store first | First request after idle: about 35 s, almost all of it the platform starting the container |
+| Personal data is redacted before retrieval, model calls, caching and logging; logs carry no question text | Users type personal data into question boxes | Covered by tests; the request log line carries id, language, length, status and latency only |
+| One OpenAI-compatible client for every provider | Switching models is a configuration change, which is what made the model comparisons above cheap | Five providers behind one interface |
+
+**Evaluation: knowing whether a change helped**
+
+| Decision | Why | Measured effect |
+|---|---|---|
+| A closed-book baseline with the same model | It separates what retrieval adds from what the model already knows | Showed that retrieval is essential for the AI Act and not for the GDPR |
+| A retrieval gate in CI with frozen floors (hit@6, MRR) | A retrieval regression should fail the build, not surface in a demo | Runs in CI without an API key |
+| A context-coverage metric next to hit@k | hit@k says the article was found, not that the model saw all of it; this gap explained every partial answer | 14% before the whole-article change, which a hit@6 above 0.9 had hidden |
+| The model judge is itself checked against a second grader, on a pre-registered holdout | An unvalidated judge measures its own habits | One judging rule proved too harsh and was removed (agreement κ 0.36 to 0.45); a structured judge was tested and rejected |
+| A development split to iterate on and a test split scored once per pipeline version | Tuning on the questions you report on inflates the numbers | Pipeline versions are recorded with every run |
 
 ## Tech stack
 
@@ -364,7 +429,7 @@ gold article reached the model for only 14% of the draft questions (5/36) and 8%
 all seven answers graded "partially correct" in the benchmark had an incomplete article in context. Giving
 the model the two best-ranked articles whole raises this to 83% and 51%, for a context about 1.7 times larger
 on the draft set (7.4k to 13.0k characters on average). Keyless retriever (`bm25_div`), all questions with a
-gold article: `python -m copilot.evals.coverage`. The effect on graded answers has not been re-benchmarked yet.
+gold article: `python -m copilot.evals.coverage`. The effect on graded answers is in [Results](#results).
 </details>
 
 <details>
@@ -440,8 +505,10 @@ tests/             test suite
 
 - Long enumerations, such as the eight prohibited AI practices or the processor-contract clauses, were often
   shortened to their first items because the model saw only part of the article. It now receives the two
-  best-ranked articles whole; the answers have not been re-graded since, and an article ranked third or lower
-  is still seen in part.
+  best-ranked articles whole, which completed four of seven such answers in the benchmark. An article ranked
+  third or lower is still seen in part, and a complete article in context does not guarantee a complete answer.
+- The whole-article pipeline uses 45% more tokens per question, so the daily token cap is reached sooner, and
+  the output-budget fix that followed the benchmark has not been re-benchmarked.
 - The verifier checks that a quotation is genuine. It does not check that the claim around it follows from the
   quotation.
 - The evaluation labels come from models; no lawyer has reviewed them yet.
@@ -449,7 +516,7 @@ tests/             test suite
 
 ### Roadmap
 
-- Complete enumerations: re-run the graded benchmark on the whole-article pipeline, then check list coverage
+- Complete enumerations: re-run the benchmark after the output-budget fix, then check list coverage
   deterministically (every lettered point of a cited list present in the answer).
 - Keep the verifiable sentences of a partly mismatched quotation instead of withholding the answer.
 - Claim-level verification (NLI or per-claim judging).
