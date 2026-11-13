@@ -11,7 +11,7 @@ from dataclasses import asdict, dataclass, field
 
 from copilot import telemetry
 from copilot.guard import assess, has_domain_terms
-from copilot.llm import LLM, LLMError
+from copilot.llm import LLM, PAID, LLMError
 from copilot.pii import redact
 from copilot.retrieval import BM25Index, Hit, detect_lang
 from copilot.verify import check_citations
@@ -404,7 +404,7 @@ def _answer_question(question: str, *, index, llm: LLM, lang: str | None, k: int
         with telemetry.span("gen_ai.chat", **{"gen_ai.system": llm.provider, "gen_ai.request.model": llm.model}) as cs:
             # Long French lists need room; the paid model gets more (its unused budget costs nothing), while
             # the free models keep the default so evaluation caches stay valid.
-            comp = (llm.complete(messages, max_tokens=PAID_ANSWER_MAX_TOKENS) if llm.provider == "openai"
+            comp = (llm.complete(messages, max_tokens=PAID_ANSWER_MAX_TOKENS) if llm.provider in PAID
                     else llm.complete(messages))
             telemetry.set_attrs(cs, **{"gen_ai.response.model": comp.model, "gen_ai.usage.input_tokens": comp.input_tokens,
                                        "gen_ai.usage.output_tokens": comp.output_tokens, "copilot.cached": comp.cached})
