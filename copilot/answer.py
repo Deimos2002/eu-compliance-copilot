@@ -64,6 +64,8 @@ Rules:
 - Support every statement with at least one citation. A citation gives the source label (e.g. "S2") and an
   EXACT quote copied word for word from that source (at least 8 words, no paraphrase, no translation).
 - If the question asks about conditions or exceptions, include every one the sources state.
+- When the sources list items (cases, obligations, prohibited practices, points (a), (b), (c)...), give every
+  item, including those in later paragraphs of the same article. Never stop after the first few.
 - Recitals only explain the articles: never present a recital as an exception or an obligation.
 - An obligation "limited to" something still applies in that reduced form; it is not an exception.
 - If the sources do not contain the answer, set "status" to "insufficient_sources" and say what is missing.
@@ -233,14 +235,49 @@ def with_opening_paragraphs(hits: list, by_id: dict, max_extra: int = MAX_OPENIN
     return hits + extras
 
 
+MAX_FULL_ARTICLES = 2
+FULL_ARTICLE_CHARS = 20_000  # about 5k tokens of extra context; the longest article in the corpus is 18.8k chars
+
+
+def with_full_articles(hits: list, by_id: dict, max_articles: int = MAX_FULL_ARTICLES,
+                       budget: int = FULL_ARTICLE_CHARS) -> list:
+    """Retrieve on paragraphs, answer from articles: give the model every paragraph of the best-ranked
+    articles, in reading order. A paragraph alone is precise to search but incomplete to answer from: the
+    cases, exceptions and list items of one rule sit in other paragraphs, or in the next window of a long one.
+    An article is added whole or not at all (half an article is the failure this fixes)."""
+    have = {h.chunk["chunk_id"] for h in hits}
+    out, spent = list(hits), 0
+    done: set[str] = set()
+    for h in hits:
+        c, ref = h.chunk, h.chunk.get("article_ref")
+        if len(done) == max_articles:
+            break
+        if c.get("kind") != "article" or not ref or ref in done:
+            continue
+        rest = [x for x in by_id.values() if x.get("article_ref") == ref and x.get("kind") == "article"
+                and x["lang"] == c["lang"] and x["chunk_id"] not in have]
+        cost = sum(len(x["text"]) for x in rest)
+        if spent + cost > budget:
+            continue  # a shorter article further down may still fit
+        done.add(ref)
+        spent += cost
+        have.update(x["chunk_id"] for x in rest)
+        out += [Hit(x, 0.0) for x in rest]
+    groups: dict[str, list] = {}  # articles in rank order of first appearance, their paragraphs in reading order
+    for h in out:
+        groups.setdefault(h.chunk.get("article_ref") or h.chunk["chunk_id"], []).append(h)
+    return [h for g in groups.values() for h in sorted(g, key=lambda h: (h.chunk.get("paragraph") or 0, h.chunk["chunk_id"]))]
+
+
 def answer_question(
     question: str, *, index: BM25Index, llm: LLM, lang: str | None = None, k: int = 6, expand_opening: bool = True,
-    history: list[dict] | None = None, guard: bool = False, helper: LLM | None = None,
+    history: list[dict] | None = None, guard: bool = False, helper: LLM | None = None, full_articles: bool = True,
 ) -> AnswerResult:
-    """helper: model for the short guard and follow-up rewriting calls (e.g. a free model when ``llm`` is paid)."""
+    """helper: model for the short guard and follow-up rewriting calls (e.g. a free model when ``llm`` is paid).
+    full_articles: give the model the whole text of the best-ranked articles (off only to measure its effect)."""
     with telemetry.span("copilot.answer", **{"copilot.k": k}) as s:
         res = _answer_question(question, index=index, llm=llm, lang=lang, k=k, expand_opening=expand_opening,
-                               history=history, guard=guard, helper=helper or llm)
+                               history=history, guard=guard, helper=helper or llm, full_articles=full_articles)
         telemetry.set_attrs(
             s,
             **{
@@ -309,7 +346,8 @@ def condense_question(history: list[dict], question: str, llm: LLM, lang: str | 
 
 
 def _answer_question(question: str, *, index, llm: LLM, lang: str | None, k: int, expand_opening: bool,
-                     history: list[dict] | None = None, guard: bool = False, helper: LLM | None = None) -> AnswerResult:
+                     history: list[dict] | None = None, guard: bool = False, helper: LLM | None = None,
+                     full_articles: bool = True) -> AnswerResult:
     helper = helper or llm
     question, redactions = redact(question)  # before retrieval, the LLM, the cache and any log
     lang = lang or detect_lang(question)
@@ -345,6 +383,8 @@ def _answer_question(question: str, *, index, llm: LLM, lang: str | None, k: int
             return res
         if expand_opening and getattr(index, "by_id", None):
             hits = with_opening_paragraphs(hits, index.by_id)
+        if full_articles and getattr(index, "by_id", None):
+            hits = with_full_articles(hits, index.by_id)
         telemetry.set_attrs(rs, **{"copilot.hits": len(hits)})
     res.sources = [{"label": f"S{i}", "chunk_id": h.chunk["chunk_id"], "ref": h.chunk["ref"], "header": h.chunk["header"], "score": h.score} for i, h in enumerate(hits, 1)]
     if not hits:
