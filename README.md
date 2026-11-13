@@ -89,23 +89,30 @@ copilot declines them.
 
 The cause of those partial answers was the context, not the model: retrieval works on paragraphs, so the model
 saw only part of the article it was answering from. The pipeline now searches on paragraphs and answers from
-whole articles. 25 of the answerable questions were asked on the same day before and after that change, with
-the same model, and graded side by side by one model (Claude Fable 5.2):
+whole articles. 25 of the answerable questions were asked on the same day on each version, with the same model,
+and graded by one model (Claude Fable 5.2):
 
-| 25 questions, `gpt-5-mini` | Correct | Partially correct | Incorrect | No answer |
-|---|---:|---:|---:|---:|
-| Paragraph context | 18 | 7 | 0 | 0 |
-| Whole-article context | 22 | 2 | 0 | 1 |
+| 25 questions, `gpt-5-mini` | Correct | Partially correct | Incorrect | No answer | Tokens per question |
+|---|---:|---:|---:|---:|---:|
+| Paragraph context | 18 | 7 | 0 | 0 | 2,570 |
+| Whole-article context, first version | 22 | 2 | 0 | 1 | 3,720 |
+| Whole-article context, larger answer budget | 23 | 2 | 0 | 0 | 4,010 |
 
-Four of the seven partial answers became complete (the Art. 35(3) cases, points (f) to (h) of Art. 28(3), the
-Art. 46(2) transfer instruments, the Art. 6(3) conditions). All 18 correct answers stayed correct and nine
-gained a provision they lacked. The price is 45% more tokens per question and about one second more latency.
+Six of the seven partial answers became complete: the Art. 35(3) cases, points (f) to (h) of Art. 28(3), the
+Art. 46(2) transfer instruments, the Art. 6(3) conditions, all eight prohibited practices of Art. 5, and the
+data-governance practices of Art. 10(2). The price is 56% more tokens per question and about 3.6 seconds more
+model latency.
 
-Two answers got worse, for one reason: with more context the model twice ran out of its output budget, once
-leaving the answer to the fallback model and once failing outright. The budget has since been raised and a
-cut-off completion now goes to the fallback model, but that fix has not been re-benchmarked, so the table
-describes the pipeline before it. The grader knew which answer came from which pipeline. Details:
-[`eval/benchmarks/`](eval/benchmarks/README.md).
+The first version showed why a change like this has to be benchmarked and not only reasoned about: with more
+context the model twice ran out of its output budget, once leaving the answer to the fallback model and once
+failing outright. Raising the budget, and handing a cut-off completion to the fallback model, removed both
+failures.
+
+Two answers are still partial. One (consent) was partial before and still omits "freely given". The other
+(application dates) had been correct and now gives the main date while only alluding to the others; with one
+run per version this cannot be told apart from run-to-run variation. Three answers also carry one quotation
+each that failed the word-for-word check, against none before: longer answers quote more. The grader knew
+which answer came from which version. Details: [`eval/benchmarks/`](eval/benchmarks/README.md).
 
 The same pattern holds for the free `ministral-8b` model and with a second grader (Groq `gpt-oss-120b`). The
 question sets are small, the graders are models rather than lawyers, and the two graders agree at κ = 0.48.
@@ -505,10 +512,11 @@ tests/             test suite
 
 - Long enumerations, such as the eight prohibited AI practices or the processor-contract clauses, were often
   shortened to their first items because the model saw only part of the article. It now receives the two
-  best-ranked articles whole, which completed four of seven such answers in the benchmark. An article ranked
+  best-ranked articles whole, which completed six of seven such answers in the benchmark. An article ranked
   third or lower is still seen in part, and a complete article in context does not guarantee a complete answer.
-- The whole-article pipeline uses 45% more tokens per question, so the daily token cap is reached sooner, and
-  the output-budget fix that followed the benchmark has not been re-benchmarked.
+- The whole-article pipeline uses 56% more tokens per question, so the daily token cap is reached sooner, and
+  its longer answers contain more quotations that can fail the word-for-word check.
+- The benchmark is one run of 25 questions per version, graded by a model that knew the version.
 - The verifier checks that a quotation is genuine. It does not check that the claim around it follows from the
   quotation.
 - The evaluation labels come from models; no lawyer has reviewed them yet.
@@ -516,8 +524,8 @@ tests/             test suite
 
 ### Roadmap
 
-- Complete enumerations: re-run the benchmark after the output-budget fix, then check list coverage
-  deterministically (every lettered point of a cited list present in the answer).
+- Complete enumerations: check list coverage deterministically (every lettered point of a cited list present
+  in the answer), and repeat each benchmark run to separate a real change from run-to-run variation.
 - Keep the verifiable sentences of a partly mismatched quotation instead of withholding the answer.
 - Claim-level verification (NLI or per-claim judging).
 - Legal review of the evaluation labels.
