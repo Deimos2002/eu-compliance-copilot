@@ -24,6 +24,9 @@ from copilot.config import CACHE, load_dotenv
 
 PROVIDERS = {
     "openai": ("https://api.openai.com/v1", "OPENAI_API_KEY"),
+    # Azure OpenAI: the base URL is the resource's own endpoint (AZURE_OPENAI_ENDPOINT), and LLM_MODEL is the
+    # deployment name. Name the deployment after its model ("gpt-5-mini") so reasoning-model handling applies.
+    "azure": ("", "AZURE_OPENAI_API_KEY"),
     "mistral": ("https://api.mistral.ai/v1", "MISTRAL_API_KEY"),
     "groq": ("https://api.groq.com/openai/v1", "GROQ_API_KEY"),
     "gemini": ("https://generativelanguage.googleapis.com/v1beta/openai", "GEMINI_API_KEY"),
@@ -71,6 +74,11 @@ class OpenAICompatLLM:
             raise LLMError(f"unknown provider {provider!r}; choose from {sorted(PROVIDERS)}")
         self.provider, self.model = provider, model
         self.base_url, key_var = PROVIDERS[provider]
+        if provider == "azure":
+            endpoint = os.environ.get("AZURE_OPENAI_ENDPOINT", "").rstrip("/")
+            if not endpoint:
+                raise LLMError("AZURE_OPENAI_ENDPOINT is not set (add it to .env)")
+            self.base_url = f"{endpoint}/openai/v1"
         self._key = os.environ.get(key_var, "") if key_var else ""
         if key_var and not self._key:
             raise LLMError(f"{key_var} is not set (add it to .env)")
@@ -86,7 +94,7 @@ class OpenAICompatLLM:
 
     def complete(self, messages: list[dict], *, json_mode: bool = True, max_tokens: int = 1500) -> Completion:
         payload = {"model": self.model, "messages": messages, "temperature": 0.0, "max_tokens": max_tokens}
-        if self.provider == "openai" and REASONING_MODEL.match(self.model):
+        if self.provider in PAID and REASONING_MODEL.match(self.model):
             payload = {"model": self.model, "messages": messages, "max_completion_tokens": max_tokens,
                        "reasoning_effort": os.environ.get("OPENAI_REASONING_EFFORT") or ("minimal" if self.model.startswith("gpt-5") else "low")}
         if json_mode:
@@ -100,6 +108,8 @@ class OpenAICompatLLM:
                 return Completion(**json.loads(row[0]) | {"cached": True})
 
         headers = {"Authorization": f"Bearer {self._key}"} if self._key else {}
+        if self.provider == "azure":
+            headers = {"api-key": self._key}
         delay, t0 = 2.0, time.monotonic()
         for attempt in range(self.max_retries + 1):
             wait = _last_call.get(self.provider, 0.0) + MIN_INTERVAL_S.get(self.provider, 0.0) - time.monotonic()
@@ -171,7 +181,7 @@ class FakeLLM:
 
 
 _BUDGETS: dict[str, dict] = {}
-PAID = {"openai"}
+PAID = {"openai", "azure"}
 
 
 class BudgetedLLM:

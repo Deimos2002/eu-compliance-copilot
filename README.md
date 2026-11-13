@@ -267,6 +267,7 @@ from Container Apps settings in production. Any OpenAI-compatible provider works
 | `RATE_LIMIT_PER_MINUTE`, `RATE_LIMIT_PER_DAY` | Questions per client (0 disables) | `5`, `25` (defaults) |
 | `JUDGE_PROVIDER`, `JUDGE_MODEL` | Evaluation judge only | `groq`, `openai/gpt-oss-120b` |
 | `OPENAI_API_KEY`, `MISTRAL_API_KEY`, `GROQ_API_KEY`, `GEMINI_API_KEY` | Provider credentials | Container Apps secrets |
+| `AZURE_OPENAI_ENDPOINT`, `AZURE_OPENAI_API_KEY` | With `LLM_PROVIDER=azure`: the Azure OpenAI resource; `LLM_MODEL` is the deployment name, named after its model | unset |
 | `COPILOT_DATA_DIR`, `COPILOT_CACHE_DIR` | Data and response-cache directories | `/data`, `/tmp/copilot-cache` |
 | `APPLICATIONINSIGHTS_CONNECTION_STRING` | Enables tracing | Container Apps secret |
 | `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY`, `LANGFUSE_HOST` | Publishing the benchmark to Langfuse (evaluation only) | unset |
