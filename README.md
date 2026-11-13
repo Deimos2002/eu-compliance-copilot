@@ -226,7 +226,7 @@ Where a choice was not measured on its own, that is stated.
 | Language and API | Python 3.12, FastAPI, Uvicorn, Pydantic |
 | Retrieval | BM25 (own implementation), DuckDB vector search, reciprocal rank fusion |
 | Data | Parquet via DuckDB, SHA-256 change detection |
-| Models | OpenAI `gpt-5-mini` (answers), Mistral `ministral-8b` (fallback), `mistral-embed` (embeddings), Groq `gpt-oss-120b` (evaluation judge) |
+| Models | `gpt-5-mini` on Azure OpenAI, EU data zone (answers), Mistral `ministral-8b` (fallback), `mistral-embed` (embeddings), Groq `gpt-oss-120b` (evaluation judge) |
 | Infrastructure | Azure Container Apps and Jobs, Azure Files, Log Analytics, Application Insights, Bicep |
 | Delivery | GitHub Actions, GitHub Container Registry, Docker |
 | Quality | pytest (+ coverage), ruff, mypy, gitleaks, retrieval regression gate |
@@ -253,13 +253,13 @@ On Windows, set `PYTHONUTF8=1`. Without embeddings, retrieval falls back to BM25
 ## Configuration
 
 All settings are environment variables, read from `.env` locally (template: [`.env.example`](.env.example)) and
-from Container Apps settings in production. Any OpenAI-compatible provider works: `openai`, `mistral`, `groq`,
-`gemini`, `ollama`.
+from Container Apps settings in production. Any OpenAI-compatible provider works: `azure`, `openai`, `mistral`,
+`groq`, `gemini`, `ollama`.
 
 | Variable | Purpose | Production value |
 |---|---|---|
-| `LLM_PROVIDER`, `LLM_MODEL` | Answer model | `openai`, `gpt-5-mini` |
-| `HELPER_PROVIDER`, `HELPER_MODEL` | Guard and follow-up rewriting (defaults to the answer model) | `openai`, `gpt-5-mini` |
+| `LLM_PROVIDER`, `LLM_MODEL` | Answer model | `azure`, `gpt-5-mini` |
+| `HELPER_PROVIDER`, `HELPER_MODEL` | Guard and follow-up rewriting (defaults to the answer model) | `azure`, `gpt-5-mini` |
 | `LLM_FALLBACK_PROVIDER`, `LLM_FALLBACK_MODEL` | Used on quota, budget, outage or empty reply | `mistral`, `ministral-8b-2512` |
 | `LLM_DAILY_TOKENS` | Daily token cap shared by all paid-model calls | `100000` |
 | `COPILOT_BUDGET_DB` | Location of the budget counter (a JSON file beside this path) | `/data/budget.sqlite` |
@@ -267,7 +267,7 @@ from Container Apps settings in production. Any OpenAI-compatible provider works
 | `RATE_LIMIT_PER_MINUTE`, `RATE_LIMIT_PER_DAY` | Questions per client (0 disables) | `5`, `25` (defaults) |
 | `JUDGE_PROVIDER`, `JUDGE_MODEL` | Evaluation judge only | `groq`, `openai/gpt-oss-120b` |
 | `OPENAI_API_KEY`, `MISTRAL_API_KEY`, `GROQ_API_KEY`, `GEMINI_API_KEY` | Provider credentials | Container Apps secrets |
-| `AZURE_OPENAI_ENDPOINT`, `AZURE_OPENAI_API_KEY` | With `LLM_PROVIDER=azure`: the Azure OpenAI resource; `LLM_MODEL` is the deployment name, named after its model | unset |
+| `AZURE_OPENAI_ENDPOINT`, `AZURE_OPENAI_API_KEY` | With `LLM_PROVIDER=azure`: the Azure OpenAI resource; `LLM_MODEL` is the deployment name, named after its model | the resource endpoint; the key is a Container Apps secret |
 | `COPILOT_DATA_DIR`, `COPILOT_CACHE_DIR` | Data and response-cache directories | `/data`, `/tmp/copilot-cache` |
 | `APPLICATIONINSIGHTS_CONNECTION_STRING` | Enables tracing | Container Apps secret |
 | `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY`, `LANGFUSE_HOST` | Publishing the benchmark to Langfuse (evaluation only) | unset |
@@ -282,9 +282,9 @@ az containerapp update --name copilot-api --resource-group rg-copilot \
 To rotate a key:
 
 ```bash
-az containerapp secret set --name copilot-api --resource-group rg-copilot --secrets openai-api-key=<new-key>
+az containerapp secret set --name copilot-api --resource-group rg-copilot --secrets azure-openai-key=<new-key>
 az containerapp update --name copilot-api --resource-group rg-copilot --revision-suffix <new-revision> \
-  --set-env-vars OPENAI_API_KEY=secretref:openai-api-key
+  --set-env-vars AZURE_OPENAI_API_KEY=secretref:azure-openai-key
 ```
 
 With `gpt-5-mini`, a question uses about 1,400 to 3,000 input tokens and 150 to 1,000 output tokens, roughly
@@ -345,7 +345,7 @@ flowchart TB
     JOB --- FS
     API --> AI
     ENV --> LA
-    API --> LLM["OpenAI, Mistral"]
+    API --> LLM["Azure OpenAI, Mistral"]
 ```
 
 The same image runs the API and a weekly refresh job, which re-downloads the regulations, detects changes and
