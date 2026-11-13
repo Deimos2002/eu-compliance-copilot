@@ -1,6 +1,6 @@
 import json
 
-from copilot.answer import with_opening_paragraphs
+from copilot.answer import with_full_articles, with_opening_paragraphs
 from copilot.judge import index_by_ref, judge_answer, provision_text
 from copilot.llm import FakeLLM
 from copilot.retrieval import Hit
@@ -28,6 +28,28 @@ def test_opening_paragraph_added_for_later_paragraphs_only():
 def test_opening_paragraph_not_duplicated():
     hits = [Hit(BY_ID["aiact.en.art50.1"], 1.0), Hit(BY_ID["aiact.en.art50.2"], 0.9)]
     assert len(with_opening_paragraphs(hits, BY_ID)) == 2
+
+
+def test_full_article_added_in_reading_order():
+    # Retrieval finds Art. 50(2); the model must also see 50(1), before it, as the article reads.
+    hits = [Hit(BY_ID["aiact.en.art50.2"], 1.0), Hit(BY_ID["aiact.en.art14.1"], 0.9)]
+    out = with_full_articles(hits, BY_ID)
+    assert [h.chunk["chunk_id"] for h in out] == ["aiact.en.art50.1", "aiact.en.art50.2", "aiact.en.art14.1"]
+
+
+def test_full_article_is_all_or_nothing_within_the_budget():
+    # Half an article is the failure this fixes, so an article that does not fit is left as retrieved.
+    hits = [Hit(BY_ID["aiact.en.art50.2"], 1.0), Hit(BY_ID["aiact.en.art14.1"], 0.9)]
+    out = with_full_articles(hits, BY_ID, budget=10)
+    assert [h.chunk["chunk_id"] for h in out] == ["aiact.en.art50.2", "aiact.en.art14.1"]
+
+
+def test_full_article_stops_at_max_articles_and_keeps_other_languages_out():
+    by_id = BY_ID | {"aiact.fr.art50.1": _art("aiact", "fr", 50, 1, "1. Les fournisseurs veillent à informer.")}
+    by_id["aiact.en.art14.2"] = _art("aiact", "en", 14, 2, "2. Human oversight shall aim to prevent risks.")
+    hits = [Hit(BY_ID["aiact.en.art50.2"], 1.0), Hit(BY_ID["aiact.en.art14.1"], 0.9)]
+    out = with_full_articles(hits, by_id, max_articles=1)
+    assert [h.chunk["chunk_id"] for h in out] == ["aiact.en.art50.1", "aiact.en.art50.2", "aiact.en.art14.1"]
 
 
 def test_provision_text_is_ordered_full_article():

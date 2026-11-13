@@ -131,7 +131,7 @@ flowchart LR
 | Redaction | `copilot/pii.py` | Replace e-mails, phone numbers, IBANs, French NIR, card numbers, IP addresses and cued names with placeholders |
 | Guard | `copilot/guard.py` | Decline noise and off-topic requests; domain vocabulary (≈120 FR/EN terms) passes without a model call |
 | Rewriting | `copilot/answer.py` | Turn follow-ups into standalone questions; discard rewrites that copy an earlier question |
-| Retrieval | `copilot/retrieval.py`, `copilot/index.py` | BM25 and cosine search fused by reciprocal rank fusion; one chunk per provision (five of six slots reserved for articles), plus well-ranked sibling paragraphs and each article's opening paragraph |
+| Retrieval | `copilot/retrieval.py`, `copilot/index.py` | BM25 and cosine search fused by reciprocal rank fusion; one chunk per provision (five of six slots reserved for articles), plus well-ranked sibling paragraphs and each article's opening paragraph. The two best-ranked articles are then given to the model whole, in reading order (`with_full_articles`): search on paragraphs, answer from articles |
 | Generation | `copilot/answer.py`, `copilot/llm.py` | The model sees numbered sources only and returns status, answer and quotations as JSON |
 | Verification | `copilot/verify.py` | Each quotation must come from a retrieved source and match it verbatim (whitespace, typographic quotes, hyphen variants and case normalised; ordered elisions allowed). The displayed quotation is rebuilt from the official text |
 | Status | `copilot/answer.py` | `verified`, `partially_verified`, `unverified`, `refused`, `off_topic`, `clarify`, `unavailable` |
@@ -314,6 +314,7 @@ lessons learned are in [`docs/03-deployment.md`](docs/03-deployment.md).
 | Different model | append `--provider openai --model gpt-5-mini` |
 | Expert GDPR question set | append `--dataset claimrag` |
 | CI regression gate | `python -m copilot.evals.gate` |
+| Share of questions whose whole gold article reaches the model (no API key) | `python -m copilot.evals.coverage` |
 | Blind human labelling UI | `python -m copilot.evals.review serve` |
 | Publish the benchmark to Langfuse (no model call) | `python -m copilot.evals.langfuse_sync` |
 
@@ -357,6 +358,13 @@ no model call. The live API is not traced to Langfuse; users' questions are neve
 
 Provision-diverse retrieval, scored once on the test splits, raised ClaimRAG hit@6 from 0.63 to 0.74 (MRR from
 0.43 to 0.46) and draft hit@3 from 0.88 to 1.00.
+
+Finding the right article is not enough to list everything it says. With paragraph-level context, the whole
+gold article reached the model for only 14% of the draft questions (5/36) and 8% of the ClaimRAG questions;
+all seven answers graded "partially correct" in the benchmark had an incomplete article in context. Giving
+the model the two best-ranked articles whole raises this to 83% and 51%, for a context about 1.7 times larger
+on the draft set (7.4k to 13.0k characters on average). Keyless retriever (`bm25_div`), all questions with a
+gold article: `python -m copilot.evals.coverage`. The effect on graded answers has not been re-benchmarked yet.
 </details>
 
 <details>
@@ -430,8 +438,10 @@ tests/             test suite
 
 ### Known limitations
 
-- Long enumerations, such as the eight prohibited AI practices or the processor-contract clauses, are sometimes
-  shortened to their first items.
+- Long enumerations, such as the eight prohibited AI practices or the processor-contract clauses, were often
+  shortened to their first items because the model saw only part of the article. It now receives the two
+  best-ranked articles whole; the answers have not been re-graded since, and an article ranked third or lower
+  is still seen in part.
 - The verifier checks that a quotation is genuine. It does not check that the claim around it follows from the
   quotation.
 - The evaluation labels come from models; no lawyer has reviewed them yet.
@@ -439,7 +449,8 @@ tests/             test suite
 
 ### Roadmap
 
-- Complete enumerations: retrieve whole articles for list questions and check list coverage.
+- Complete enumerations: re-run the graded benchmark on the whole-article pipeline, then check list coverage
+  deterministically (every lettered point of a cited list present in the answer).
 - Keep the verifiable sentences of a partly mismatched quotation instead of withholding the answer.
 - Claim-level verification (NLI or per-claim judging).
 - Legal review of the evaluation labels.
