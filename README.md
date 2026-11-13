@@ -11,7 +11,7 @@ against the retrieved source before it is shown. If a quotation does not match, 
 unverified or withheld.
 
 Live demo: https://copilot-api.ashyisland-fb3eded8.italynorth.azurecontainerapps.io
-(the first request after an idle period takes about 20 seconds while the container starts).
+(the first request after an idle period takes about 35 seconds while the container starts).
 
 > This is general information, not legal advice. The assistant identifies itself as an AI system
 > (AI Act Art. 50) and declines questions outside the two regulations.
