@@ -136,6 +136,10 @@ class OpenAICompatLLM:
                 # model (or the extractive answer) takes over instead of a JSON error reaching the user.
                 raise LLMError(f"{self.provider} returned an empty completion (finish_reason={choice.get('finish_reason')}, "
                                f"output tokens={usage.get('completion_tokens')})")
+            if json_mode and choice.get("finish_reason") == "length":
+                # Same failure, later: the budget ran out mid-answer. Half a JSON object cannot be parsed and
+                # must not be cached, so the fallback takes over here too.
+                raise LLMError(f"{self.provider} returned a truncated completion (output tokens={usage.get('completion_tokens')})")
             comp = Completion(
                 text=body["choices"][0]["message"]["content"] or "",
                 provider=self.provider,

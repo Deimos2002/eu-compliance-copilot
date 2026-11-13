@@ -442,6 +442,21 @@ def test_empty_completion_is_a_provider_failure(monkeypatch):
         OpenAICompatLLM("openai", "gpt-5-mini", use_cache=False, max_retries=0).complete([{"role": "user", "content": "q"}])
 
 
+def test_truncated_json_completion_is_a_provider_failure(monkeypatch):
+    """Regression (live benchmark, gpt-5-mini, whole-article context): the output budget ran out mid-answer and
+    the user was shown "JSONDecodeError: Expecting ',' delimiter" instead of the fallback model's answer."""
+    import httpx
+
+    from copilot.llm import LLMError, OpenAICompatLLM
+
+    monkeypatch.setenv("OPENAI_API_KEY", "test-key")
+    body = {"model": "gpt-5-mini", "usage": {"completion_tokens": 2500},
+            "choices": [{"message": {"content": '{"status": "answered",\n"answer": "Les jeux de données"'}, "finish_reason": "length"}]}
+    monkeypatch.setattr(httpx, "post", lambda *a, **k: httpx.Response(200, json=body))
+    with pytest.raises(LLMError, match="truncated"):
+        OpenAICompatLLM("openai", "gpt-5-mini", use_cache=False, max_retries=0).complete([{"role": "user", "content": "q"}])
+
+
 def test_rate_limiter_windows_and_reset():
     from copilot.ratelimit import RateLimiter
 

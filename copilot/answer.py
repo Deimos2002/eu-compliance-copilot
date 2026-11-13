@@ -35,7 +35,7 @@ UNAVAILABLE = {
           "few minutes for a written answer.",
 }
 MAX_EXTRACTS = 3
-PAID_ANSWER_MAX_TOKENS = 2500
+PAID_ANSWER_MAX_TOKENS = 6000  # complete lists from whole articles are long: 2500 ran out on 2 of 25 benchmark questions
 EXTRACT_CHARS = 700
 
 
