@@ -130,7 +130,7 @@ Methodology and per-question grades are in [`eval/benchmarks/`](eval/benchmarks/
 | Cost control | Per-client rate limit; paid models share a persistent daily token cap; responses are cached; reasoning effort is minimised |
 | Privacy | Personal data is redacted from questions before retrieval, model calls, caching and logging |
 | Observability | OpenTelemetry traces (model, tokens, latency, citation counts) to Application Insights, without question text |
-| Web client | Bilingual, dark mode, responsive, conversation history per tab, no third-party fonts, scripts or trackers |
+| Web client | Bilingual, light/dark/auto theme, responsive; each answer opens with its verification verdict and lists the cited provisions with their quotations; progress steps while waiting, follow-up shortcuts, retry on failure; conversation history per tab; no third-party fonts, scripts or trackers |
 
 ## Architecture
 
