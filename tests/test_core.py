@@ -457,6 +457,38 @@ def test_truncated_json_completion_is_a_provider_failure(monkeypatch):
         OpenAICompatLLM("openai", "gpt-5-mini", use_cache=False, max_retries=0).complete([{"role": "user", "content": "q"}])
 
 
+def test_azure_provider_uses_the_resource_endpoint_and_stays_under_the_token_cap(monkeypatch):
+    import httpx
+
+    from copilot.llm import BudgetedLLM, FallbackLLM, LLMError, OpenAICompatLLM, from_env
+
+    monkeypatch.setenv("AZURE_OPENAI_API_KEY", "test-key")
+    monkeypatch.delenv("AZURE_OPENAI_ENDPOINT", raising=False)
+    with pytest.raises(LLMError, match="AZURE_OPENAI_ENDPOINT"):
+        OpenAICompatLLM("azure", "gpt-5-mini", use_cache=False)
+
+    monkeypatch.setenv("AZURE_OPENAI_ENDPOINT", "https://example.openai.azure.com/")
+    seen = {}
+
+    def post(url, json, headers, timeout):
+        seen.update(url=url, json=json, headers=headers)
+        return httpx.Response(200, json={"model": "gpt-5-mini", "usage": {"total_tokens": 9},
+                                         "choices": [{"message": {"content": '{"a": 1}'}, "finish_reason": "stop"}]})
+
+    monkeypatch.setattr(httpx, "post", post)
+    OpenAICompatLLM("azure", "gpt-5-mini", use_cache=False, max_retries=0).complete([{"role": "user", "content": "q"}])
+    assert seen["url"] == "https://example.openai.azure.com/openai/v1/chat/completions"
+    assert seen["headers"] == {"api-key": "test-key"}
+    assert "max_completion_tokens" in seen["json"] and "temperature" not in seen["json"]  # reasoning-model payload
+
+    # A paid provider: the daily cap and the fallback wrap it exactly as they wrap OpenAI.
+    for k, v in {"LLM_PROVIDER": "azure", "LLM_MODEL": "gpt-5-mini", "LLM_DAILY_TOKENS": "1000",
+                 "LLM_FALLBACK_PROVIDER": "mistral", "MISTRAL_API_KEY": "k"}.items():
+        monkeypatch.setenv(k, v)
+    llm = from_env()
+    assert isinstance(llm, FallbackLLM) and isinstance(llm.primary, BudgetedLLM)
+
+
 def test_rate_limiter_windows_and_reset():
     from copilot.ratelimit import RateLimiter
 
