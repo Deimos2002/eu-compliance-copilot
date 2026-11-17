@@ -30,6 +30,7 @@ def rag_row(q: dict, res) -> dict:
         "rejected_reasons": [r["reason"] for r in res.rejected],
         "answer": res.answer,
         "usage": res.usage,
+        "rewrite": getattr(res, "rewrite", None),
     }
 
 
@@ -122,4 +123,15 @@ def summarize(mode: str, rows: list[dict]) -> dict:
         "output": sum(u.get("output_tokens", 0) for u in usage),
         "cached_calls": sum(bool(u.get("cached")) for u in usage),
     }
+    lat = sorted(u["latency_s"] for u in usage if u.get("latency_s") is not None)
+    if lat:
+        s["answer_latency_s"] = {"p50": lat[len(lat) // 2], "max": lat[-1]}
+    rw = [u["rewrite"] for u in usage if u.get("rewrite")]  # plain-language call (COPILOT_PLAIN_LANGUAGE=1)
+    if rw:
+        s["rewrite"] = {
+            "outcomes": {k: sum(r.get("rewrite") == k for r in rows) for k in {r.get("rewrite") for r in rows} if k},
+            "input_tokens": sum(u.get("input_tokens", 0) for u in rw),
+            "output_tokens": sum(u.get("output_tokens", 0) for u in rw),
+            "latency_s_p50": sorted(u["latency_s"] for u in rw)[len(rw) // 2],
+        }
     return s
