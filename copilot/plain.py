@@ -23,7 +23,7 @@ from copilot.llm import LLM, LLMError
 LANG_NAME = {"fr": "French", "en": "English"}
 _REF = re.compile(
     r"\b(?:(?:GDPR|RGPD|AI\s*Act|AIA|R[èe]glement\s+(?:IA|sur\s+l['’]IA))\s*,?\s*)?"
-    r"(?:Art(?:icles?|\.)?|article|Annex(?:e)?|Recitals?|consid[ée]rants?)\s*[\dIVXLC]+(?:\s*\(\d+\))*(?:\s*\([a-z]\))*",
+    r"(?:Art(?:icles?|\.)?|article|Annex(?:e)?|Recitals?|consid[ée]rants?)\s*(?:\d+|(?-i:[IVXLC]+))\b(?:\s*\(\d+\))*(?:\s*\([a-z]\))*",
     re.I,
 )
 _QUOTED = re.compile(r"«[^»]*»|“[^”]*”|\"[^\"\n]*\"")
@@ -37,7 +37,8 @@ SYSTEM_REWRITE = """You rewrite a verified answer about EU law so a non-expert u
 - Tokens like ⟦P1⟧ stand for exact quotations of the law or legal references. Copy every one of them exactly
   once, unchanged, where it fits. Never write quotation marks, article numbers or figures of your own.
 - Do not add any legal statement, condition, exception, deadline or amount that the answer does not contain.
-  Do not drop any. If unsure, stay closer to the original wording.
+  Do not drop any. Do not add a yes/no verdict the answer does not give. If unsure, stay closer to the original.
+- Never comment on the rewriting or on the quotations themselves.
 - No preamble about rewriting. Return only the rewritten answer as plain text."""
 
 SYSTEM_REPLY = """You write the reply of an assistant that only answers questions about the GDPR and the EU AI Act.

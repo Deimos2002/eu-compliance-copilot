@@ -62,6 +62,13 @@ def test_protect_hides_quotes_and_references():
     assert plain.restore(text, spans) == f'See GDPR Art. 33(1) and Article 55: « {QUOTE} ».'
 
 
+def test_ordinary_words_are_not_references():
+    for text in ["artificial intelligence", "l'intelligence artificielle", "an article civil servants read", "Annexes"]:
+        assert plain.protect(text, [])[1] == [], text
+    assert [plain.protect(t, [])[1] for t in ["Annex III", "Article 6(1)(a)", "considérant 71"]] == [
+        ["Annex III"], ["Article 6(1)(a)"], ["considérant 71"]]
+
+
 def test_rewrite_keeps_placeholders_verbatim(index, on):
     def simple(user_msg):
         assert "33" not in user_msg.split("VERIFIED ANSWER:")[1]  # the model never sees the reference itself
