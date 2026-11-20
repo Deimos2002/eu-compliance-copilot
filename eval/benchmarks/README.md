@@ -139,3 +139,44 @@ reused. The raw responses are not committed (like every other run).
 - **Cost against the start:** +56% tokens per question and 3.6 s more model latency.
 
 The caveats above apply unchanged, and this third grading was done knowing the earlier grades.
+
+## Plain-language rewrite (opt-in, `COPILOT_PLAIN_LANGUAGE=1`): measured, not enabled
+
+**Dates:** 2026-11-17 to 2026-11-20. **Question:** does a second call that rewrites the verified answer in plain
+words keep answers correct? The rewrite never sees the verified quotations or legal references (placeholders),
+and deterministic checks reject a rewrite that drops, duplicates or invents a quotation, reference or figure;
+the original answer is shown then.
+
+**Method.** The same 25 questions as above, asked through the API: once on production (`main`, flag off) and
+twice on a separate test app (`copilot-api-test`, deleted afterwards) running the branch with the flag on: first
+build `3d03db6`, then `e6c9f83` after fixing a pattern bug (the reference pattern matched the start of
+"artificial", turning parts of ordinary words into placeholders) and adding two prompt rules. Same model
+(`gpt-5-mini`), every answer from it (no fallback). Graded by Claude Opus 5.5 on the scale above, not blind.
+Labels: `gpt5mini_live_v4_prod_20261117_subset`, `gpt5mini_live_plain_v1_subset`, `gpt5mini_live_plain_v2_subset`
+(`.claude-opus-5-5.jsonl`).
+
+| 25 questions | Correct | Partially correct | Incorrect | Rewrite shown | Tokens per question | Model latency p50 |
+|---|---:|---:|---:|---:|---:|---:|
+| Production, flag off | 23 | 2 | 0 | n/a | 3,955 | 4.6 s |
+| Rewrite, `3d03db6` | 23 | 2 | 0 | 20 of 25 | 4,544 | 5.9 s |
+| Rewrite, `e6c9f83` | 21 | 3 | **1** | 20 of 25 | 4,500 | 7.4 s |
+
+- **The rewrite produced an incorrect answer** (q027, serious-incident reporting). Every verified quotation was
+  intact, but the plain sentences placed around them were wrong: "report as soon as you know it", and the
+  two-day deadline introduced as "the report must include the information listed". The checks protect what is
+  quoted, not what the model writes around a quotation. A second answer (q011) opened with a misleading
+  "No" / "Usually no" in both runs.
+- **Some answers did get easier to read** (q013, q019, q023, q024, q025, q029: lists, short sentences, no
+  legal register), others were left unchanged or got clumsier (quotes strung together, comments about the
+  rewriting itself in q002 and q029).
+- **Fallbacks worked:** 5 of 25 rewrites were rejected (4 placeholder mismatches, 1 too long) and the verified
+  original was shown.
+- **Cost:** about 575 tokens and 2 s per rewrite (+14% tokens per question); the median model latency difference
+  between runs mixes the rewrite with run-to-run variation.
+- Run-to-run variation is large: the first answer is generated again on every run, so q008 and q028 changed
+  between runs for reasons unrelated to the rewrite.
+
+**Decision:** the rewrite stays off. Generated guard replies (`COPILOT_PLAIN_REPLIES=1`) are a separate flag:
+on 5 live guard cases (two prompt injections, one with a forged closing tag and a "SYSTEM:" line, off-topic, and
+noise, in French and English) every reply was generated, in the user's language, followed none of the injected
+instructions and cited no law.

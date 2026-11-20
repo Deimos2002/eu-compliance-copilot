@@ -366,7 +366,7 @@ def _answer_question(question: str, *, index, llm: LLM, lang: str | None, k: int
     def decline(kind: str) -> AnswerResult:
         # An injection is shown as off_topic (same UI and metrics); only the wording says what was detected.
         res.status, res.answer = ("off_topic" if kind == "injection" else kind), GUARD_MSG[kind][lang]
-        if plain.enabled():
+        if plain.enabled("COPILOT_PLAIN_REPLIES"):
             text = plain.reply(kind, question, lang, helper)
             res.answer, res.rewrite = (text, "generated") if text else (res.answer, "fallback:reply")
         return res

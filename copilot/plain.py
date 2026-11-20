@@ -1,5 +1,6 @@
-"""Plain-language layer (off unless COPILOT_PLAIN_LANGUAGE=1): make verified answers and guard replies read
-like a helpful person, without weakening the evidence rule.
+"""Plain-language layer: make verified answers (COPILOT_PLAIN_LANGUAGE=1) and guard replies
+(COPILOT_PLAIN_REPLIES=1) read like a helpful person, without weakening the evidence rule. Both are off by default:
+in the live benchmark the rewrite produced one incorrect answer (see eval/benchmarks/README.md).
 
 Rewrite: every verified quotation and every legal reference in the answer is swapped for a placeholder
 (⟦P1⟧, ⟦P2⟧ ...) before the model sees it, and swapped back afterwards. The rewrite is kept only if a
@@ -59,8 +60,8 @@ DECISIONS = {
 }
 
 
-def enabled() -> bool:
-    return os.environ.get("COPILOT_PLAIN_LANGUAGE", "").strip().lower() in {"1", "true", "yes", "on"}
+def enabled(flag: str = "COPILOT_PLAIN_LANGUAGE") -> bool:
+    return os.environ.get(flag, "").strip().lower() in {"1", "true", "yes", "on"}
 
 
 def _quoted_spans(text: str) -> set[str]:

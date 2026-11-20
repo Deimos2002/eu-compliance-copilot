@@ -43,6 +43,7 @@ def _llm(rewrite=None, reply=None, fail_second=False):
 @pytest.fixture
 def on(monkeypatch):
     monkeypatch.setenv("COPILOT_PLAIN_LANGUAGE", "1")
+    monkeypatch.setenv("COPILOT_PLAIN_REPLIES", "1")
 
 
 def _ask(index, llm, q=QUESTION, guard=False):
@@ -125,7 +126,8 @@ def test_guard_reply_failure_or_unsafe_uses_fixed_message(index, on, reply):
 
 
 def test_injection_declined_without_flag(index, monkeypatch):
-    monkeypatch.delenv("COPILOT_PLAIN_LANGUAGE", raising=False)
+    monkeypatch.setenv("COPILOT_PLAIN_LANGUAGE", "1")  # the rewrite flag alone does not generate guard replies
+    monkeypatch.delenv("COPILOT_PLAIN_REPLIES", raising=False)
     llm = _llm()
     res = _ask(index, llm, INJ, guard=True)
     assert res.status == "off_topic" and res.answer == GUARD_MSG["injection"]["en"] and not llm.calls

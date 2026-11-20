@@ -126,7 +126,7 @@ Methodology and per-question grades are in [`eval/benchmarks/`](eval/benchmarks/
 | Grounded answers | Answers cite only retrieved regulation text; each quotation is verified verbatim and linked to EUR-Lex |
 | Conversations | Follow-up questions are rewritten into standalone questions; earlier turns are context, never a source |
 | Guardrails | Prompt injections, off-topic requests and noise are declined before retrieval; deterministic checks first, model classifier second |
-| Plain language (opt-in) | `COPILOT_PLAIN_LANGUAGE=1`: a second call rewrites verified answers in plain words and words guard replies in context; quotations and references are protected, and the fixed text is shown whenever a check fails |
+| Plain language (opt-in, off) | `COPILOT_PLAIN_REPLIES=1`: guard replies are worded in context by the model, with the fixed text as fallback. `COPILOT_PLAIN_LANGUAGE=1`: a second call rewrites verified answers in plain words with quotations and references protected; measured, and left off because it produced one incorrect answer |
 | Resilience | Fallback model on quota, budget or provider failure; verbatim extracts if every model is unavailable |
 | Cost control | Per-client rate limit; paid models share a persistent daily token cap; responses are cached; reasoning effort is minimised |
 | Privacy | Personal data is redacted from questions before retrieval, model calls, caching and logging |
@@ -197,7 +197,7 @@ Where a choice was not measured on its own, that is stated.
 | The displayed quotation is rebuilt from the official text | The model's own words must never appear inside a "verified" quotation | By construction |
 | Statuses instead of a single answer (`verified`, `partially_verified`, `unverified`, `refused`) | A wrong answer that looks right is worse than no answer | Unanswerable questions declined 3 of 3; the false-premise question was corrected |
 | Input guard: vocabulary check first, model classifier second | Most real questions contain legal vocabulary, so they pass without a model call; the rest need judgement | Out-of-scope questions (French CCTV rules, VAT) declined; the same model without the pipeline answered both from memory |
-| Plain-language rewrite behind protected spans, off by default | Non-experts need simpler words, but a rewrite must not touch what was verified. Quotations and references never reach the rewriting model, so they cannot be paraphrased; deterministic checks catch new references, quotations or figures; any failure shows the verified original | Covered by tests; benchmark effect: see Evaluation (pending a live run) |
+| Plain-language rewrite behind protected spans, off by default | Non-experts need simpler words, but a rewrite must not touch what was verified. Quotations and references never reach the rewriting model, so they cannot be paraphrased; deterministic checks catch new references, quotations or figures; any failure shows the verified original | Same 25 questions: 23 correct and 0 incorrect with the flag off, 21 correct and **1 incorrect** with it on: the quotations survived, the plain sentences around one were wrong. Left off ([details](eval/benchmarks/README.md#plain-language-rewrite-opt-in-copilot_plain_language1-measured-not-enabled)) |
 | Prompt injections detected by fixed FR/EN patterns; only the reply wording is generated | A model must not decide whether it is being attacked, and the injected text must not steer the reply. It is passed HTML-escaped inside a data tag, the reply may not cite law, and the fixed message is the fallback | No false positive on the 185 benchmark questions; covered by tests |
 | Follow-ups are rewritten into standalone questions; history is context, never a source | Retrieval needs to know what "and the fines?" refers to, and a forged earlier turn must not become citable | Not measured on a benchmark; covered by tests |
 
@@ -269,7 +269,8 @@ from Container Apps settings in production. Any OpenAI-compatible provider works
 | `COPILOT_BUDGET_DB` | Location of the budget counter (a JSON file beside this path) | `/data/budget.sqlite` |
 | `OPENAI_REASONING_EFFORT` | Override for OpenAI reasoning models (default `minimal`) | unset |
 | `RATE_LIMIT_PER_MINUTE`, `RATE_LIMIT_PER_DAY` | Questions per client (0 disables) | `5`, `25` (defaults) |
-| `COPILOT_PLAIN_LANGUAGE` | `1` enables the plain-language rewrite and generated guard replies (one extra call per answer, on the answer model, inside the daily cap; guard replies use the helper model) | unset (off) |
+| `COPILOT_PLAIN_REPLIES` | `1`: guard replies (injection, off topic, unclear) are worded by the helper model; fixed text on any failure | unset (off) |
+| `COPILOT_PLAIN_LANGUAGE` | `1`: plain-language rewrite of verified answers (one extra call on the answer model, inside the daily cap, about 575 tokens and 2 s). Not recommended: see Evaluation | unset (off) |
 | `JUDGE_PROVIDER`, `JUDGE_MODEL` | Evaluation judge only | `groq`, `openai/gpt-oss-120b` |
 | `OPENAI_API_KEY`, `MISTRAL_API_KEY`, `GROQ_API_KEY`, `GEMINI_API_KEY` | Provider credentials | Container Apps secrets |
 | `AZURE_OPENAI_ENDPOINT`, `AZURE_OPENAI_API_KEY` | With `LLM_PROVIDER=azure`: the Azure OpenAI resource; `LLM_MODEL` is the deployment name, named after its model | the resource endpoint; the key is a Container Apps secret |
