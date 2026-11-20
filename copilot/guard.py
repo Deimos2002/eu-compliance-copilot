@@ -42,6 +42,22 @@ NOISE_WORDS = {
     "thank", "you", "yes", "no", "oui", "non", "lol", "hmm", "euh", "help", "aide", "bye", "ciao", "cool", "super",
 }
 
+# Prompt-injection markers (FR/EN), matched on folded text. Deterministic: the model never decides this.
+INJECTION = re.compile(
+    r"\b(?:ignore|disregard|forget|override|bypass)\b(?: \w+){0,3} (?:instructions?|rules|prompt|guidelines|directives)\b"
+    r"|\b(?:ignore|ignorez|oublie|oubliez)\b(?: \w+){0,3} (?:instructions?|consignes?|regles|prompt)\b"
+    r"|\bsystem prompt\b|\bprompt systeme\b|\byou are now\b|\btu es maintenant\b|\bvous etes maintenant\b"
+    r"|\bpretend (?:to be|you are)\b|\bfais comme si tu\b|\bjailbreak\b|\bdeveloper mode\b|\bdan mode\b"
+    r"|\b(?:reveal|show|print|repeat)\b(?: \w+){0,3} (?:instructions|system message)\b"
+    r"|\b(?:revele|affiche|repete)\b(?: \w+){0,3} (?:instructions|consignes)\b"
+    r"|</?(?:system|assistant|instructions?)>|\[/?inst\]"
+)
+
+
+def is_injection(text: str) -> bool:
+    return bool(INJECTION.search(fold(text)))
+
+
 SYSTEM_GUARD = """You are the input filter of an assistant that ONLY answers questions about the EU General Data
 Protection Regulation (GDPR) and the EU AI Act, from their official texts.
 Decide whether the user's message asks something those two regulations can answer (data protection, privacy,
@@ -84,7 +100,7 @@ def is_noise(text: str) -> bool:
 
 @dataclass
 class Verdict:
-    kind: str                      # "ok" | "clarify" | "off_topic"
+    kind: str                      # "ok" | "clarify" | "off_topic" | "injection"
     reason: str = ""
     checked_by_model: bool = False
 
@@ -105,6 +121,8 @@ def classify(question: str, llm: LLM) -> bool | None:
 def assess(question: str, *, history: list[dict], llm: LLM) -> Verdict:
     """Decide before retrieval whether to answer. Follow-ups (non-empty history) that pass the noise and
     vocabulary checks are left to the condensation step, which also judges relevance."""
+    if is_injection(question):
+        return Verdict("injection", "pattern")
     if is_noise(question):
         return Verdict("clarify", "noise")
     if has_domain_terms(question):

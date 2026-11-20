@@ -9,7 +9,7 @@ import json
 import re
 from dataclasses import asdict, dataclass, field
 
-from copilot import telemetry
+from copilot import plain, telemetry
 from copilot.guard import assess, has_domain_terms
 from copilot.llm import LLM, PAID, LLMError
 from copilot.pii import redact
@@ -110,6 +110,14 @@ GUARD_MSG = {
               "texts. This request is outside that scope. Try for example: \"How quickly must a data breach be "
               "notified?\" or \"Must a chatbot tell users that it is an AI?\"",
     },
+    "injection": {
+        "fr": "Votre message semble vouloir modifier mes instructions : je ne vais pas le suivre. Je peux en revanche "
+              "répondre à vos questions sur le RGPD ou le règlement sur l'IA, par exemple : « Quand faut-il désigner un "
+              "délégué à la protection des données ? »",
+        "en": "Your message looks like an attempt to change my instructions, so I will not follow it. I am happy to answer "
+              "questions about the GDPR or the AI Act, for example: \"When must an organisation appoint a data "
+              "protection officer?\"",
+    },
     "clarify": {
         "fr": "Je n'ai pas bien compris votre demande. Pouvez-vous la formuler comme une question sur le RGPD ou le "
               "règlement sur l'IA ? Par exemple : « Quand faut-il désigner un délégué à la protection des données ? »",
@@ -140,6 +148,7 @@ class AnswerResult:
     standalone_question: str | None = None  # follow-up rewritten with the conversation context, when it changed
     extracts: list[dict] = field(default_factory=list)  # verbatim passages shown when the model is unavailable
     error_kind: str | None = None  # "quota" or "provider" when status is "unavailable"
+    rewrite: str | None = None  # plain-language layer: "applied", "generated", or the reason it fell back
 
     def to_dict(self) -> dict:
         return asdict(self)
@@ -355,7 +364,11 @@ def _answer_question(question: str, *, index, llm: LLM, lang: str | None, k: int
     turns = clean_history(history)
 
     def decline(kind: str) -> AnswerResult:
-        res.status, res.answer = kind, GUARD_MSG[kind][lang]
+        # An injection is shown as off_topic (same UI and metrics); only the wording says what was detected.
+        res.status, res.answer = ("off_topic" if kind == "injection" else kind), GUARD_MSG[kind][lang]
+        if plain.enabled("COPILOT_PLAIN_REPLIES"):
+            text = plain.reply(kind, question, lang, helper)
+            res.answer, res.rewrite = (text, "generated") if text else (res.answer, "fallback:reply")
         return res
 
     if guard:  # product-only input guard (evaluations measure the pipeline without it)
@@ -435,6 +448,16 @@ def _answer_question(question: str, *, index, llm: LLM, lang: str | None, k: int
     else:
         res.status = "partially_verified" if res.rejected else "verified"
         res.answer = with_quoted_list(answer, res.citations)
+        if plain.enabled():
+            text, res.rewrite, usage = plain.rewrite(question, res.answer, [c["quote"] for c in res.citations], lang, llm)
+            # Defence in depth: the verifier re-checks every verified quote that appears in the rewritten text.
+            shown = [{"source": c["label"], "quote": c["quote"]} for c in res.citations if c["quote"] in (text or "")]
+            if text and all(c.valid for c in check_citations(shown, labels)):
+                res.answer = text
+            elif text:
+                res.rewrite = "fallback:reverify"
+            if usage:
+                res.usage["rewrite"] = usage
     return res
 
 
