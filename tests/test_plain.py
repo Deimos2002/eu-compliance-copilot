@@ -125,6 +125,19 @@ def test_guard_reply_failure_or_unsafe_uses_fixed_message(index, on, reply):
     assert res.answer == GUARD_MSG["injection"]["en"] and res.rewrite == "fallback:reply"
 
 
+def test_refusal_cites_nothing_and_is_worded_in_context(index, monkeypatch):
+    refuse = json.dumps({"status": "insufficient_sources", "answer": "Missing: any provision on marriage.",
+                         "citations": [{"source": "S1", "quote": QUOTE}]})
+    def respond(messages):
+        return "Those texts don't cover marriage, so I won't guess." if "write the reply" in messages[0]["content"] else refuse
+    monkeypatch.delenv("COPILOT_PLAIN_REPLIES", raising=False)
+    res = _ask(index, FakeLLM(respond), "Must a personal data breach be notified to my spouse?")
+    assert res.status == "refused" and res.citations == [] and res.answer.startswith("Missing")
+    monkeypatch.setenv("COPILOT_PLAIN_REPLIES", "1")
+    res = _ask(index, FakeLLM(respond), "Must a personal data breach be notified to my spouse?")
+    assert res.citations == [] and res.rewrite == "generated" and res.answer.startswith("Those texts")
+
+
 def test_injection_declined_without_flag(index, monkeypatch):
     monkeypatch.setenv("COPILOT_PLAIN_LANGUAGE", "1")  # the rewrite flag alone does not generate guard replies
     monkeypatch.delenv("COPILOT_PLAIN_REPLIES", raising=False)
