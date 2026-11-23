@@ -442,7 +442,11 @@ def _answer_question(question: str, *, index, llm: LLM, lang: str | None, k: int
     answer = answer_text(data)
 
     if data.get("status") == "insufficient_sources":
-        res.status, res.answer = "refused", answer or UNVERIFIED[lang]
+        # Nothing was answered, so nothing is cited: quoting unrelated provisions under a refusal misleads.
+        res.status, res.answer, res.citations, res.rejected = "refused", answer or UNVERIFIED[lang], [], []
+        if plain.enabled("COPILOT_PLAIN_REPLIES"):
+            text = plain.reply("refused", question, lang, helper)
+            res.answer, res.rewrite = (text, "generated") if text else (res.answer, "fallback:reply")
     elif not res.citations:
         res.status, res.answer = "unverified", UNVERIFIED[lang]
     else:

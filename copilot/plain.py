@@ -57,6 +57,8 @@ DECISIONS = {
                  "the assistant will not follow it.",
     "off_topic": "the message is outside the GDPR and the AI Act, so the assistant will not answer it.",
     "clarify": "the message is too short or unclear to answer; ask the user to rephrase it as a question.",
+    "refused": "the official GDPR and AI Act texts the assistant searched do not answer this question, so it will not "
+               "guess; suggest rephrasing it around what these regulations cover.",
 }
 
 
