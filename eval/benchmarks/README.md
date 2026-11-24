@@ -180,3 +180,30 @@ Labels: `gpt5mini_live_v4_prod_20261117_subset`, `gpt5mini_live_plain_v1_subset`
 on 5 live guard cases (two prompt injections, one with a forged closing tag and a "SYSTEM:" line, off-topic, and
 noise, in French and English) every reply was generated, in the user's language, followed none of the injected
 instructions and cited no law.
+
+## Concise answers (pipeline v5)
+
+**Dates:** 2026-11-23 to 2026-11-24. **Question:** can answers get much shorter without becoming less correct?
+Answers were long because every statement repeated its quotation inline, while the web page already shows each
+verified quotation in a card under the answer, and because short follow-ups ("are there exceptions?") were
+widened to several topics. Pipeline v5: a direct answer first, one short line per item with the provision in
+brackets, quotations only in the cards (still verified word for word), nothing the question did not ask, and
+one-topic follow-ups.
+
+**Method.** The same 25 questions on a separate test app (deleted afterwards), graded on answer text plus
+cited quotations, as a user sees them, by Claude Opus 5.5, not blind. Baseline: production, 2026-11-17.
+Labels: `gpt5mini_live_concise_v1_subset`, `gpt5mini_live_concise_v2_subset` (`.claude-opus-5-5.jsonl`).
+
+| 25 questions | Correct | Partially correct | Incorrect | Words per answer (median) | Tokens per question | Model latency p50 |
+|---|---:|---:|---:|---:|---:|---:|
+| Production (v4) | 23 | 2 | 0 | 209 | 3,955 | 4.6 s |
+| Concise, first prompt (`1bf04e7`) | 19 | 6 | 0 | 65 | 3,740 | 3.6 s |
+| Concise, every item named (`bc894ce`) | **22** | 3 | **0** | 69 | 3,820 | 4.4 s |
+
+- The first prompt traded completeness for length: four answers pointed to an article ("the items listed in
+  Art. 28(3)") instead of naming the items. One added rule (name every item in a few words, never answer with a
+  pointer) restored them.
+- Still partial: q011 opens with "Usually no"; q013 names Articles 46 and 49 without listing the safeguards;
+  q021 does not list the Art. 6(3) conditions. q016 (consent), partial in every earlier run, is now correct.
+- The follow-up that prompted the change ("Are there exceptions?" after an Art. 22 answer) went from about 450
+  words over Art. 22, Art. 14 and Recital 71 to 86 words on Art. 22 only.
