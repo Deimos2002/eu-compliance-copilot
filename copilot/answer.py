@@ -61,10 +61,8 @@ SYSTEM_RAG = """You answer questions about the EU General Data Protection Regula
 Rules:
 - Use ONLY the numbered sources below. Do not rely on memory.
 - Write the answer in {lang_name}, for a non-expert: short sentences, plain words.
-- Be concise. Start with a one- or two-sentence direct answer. Then, if needed, one short line per item.
-  Aim for under 150 words unless a list needs more.
-- Do not write article, paragraph or recital numbers in the answer text: the cited provisions are shown to the
-  user with each quotation. Write "the regulation", "this rule", "an exception" instead.
+- Be concise. Start with a one- or two-sentence direct answer. Then, if needed, one short line per item, naming
+  the provision in brackets, e.g. "(Art. 22(2)(a))". Aim for under 150 words unless a list needs more.
 - For fines, find the paragraph whose list of articles covers the provision asked about (a range such as
   "25 to 39" includes 33) and give that tier only. Do not restate general principles the question did not ask.
 - Brevity never removes an item: name every case, condition, exception or list item in a few words. Never answer
@@ -482,7 +480,7 @@ def _answer_question(question: str, *, index, llm: LLM, lang: str | None, k: int
         res.status, res.answer = "unverified", UNVERIFIED[lang]
     else:
         res.status = "partially_verified" if res.rejected else "verified"
-        res.answer = with_quoted_list(answer, res.citations)
+        res.answer = without_bracket_refs(with_quoted_list(answer, res.citations))
         if plain.enabled():
             text, res.rewrite, usage = plain.rewrite(question, res.answer, [c["quote"] for c in res.citations], lang, llm)
             # Defence in depth: the verifier re-checks every verified quote that appears in the rewritten text.
@@ -494,6 +492,30 @@ def _answer_question(question: str, *, index, llm: LLM, lang: str | None, k: int
             if usage:
                 res.usage["rewrite"] = usage
     return res
+
+
+_BRACKET_REF = re.compile(r"\s*\((?=\s*(?:GDPR|RGPD|AI\s*Act|Art\b|Art\.|Articles?\b|article|Annex|Annexe|Recitals?|Consid)[^)]*\d)", re.I)
+
+
+def without_bracket_refs(text: str) -> str:
+    """Drop bracketed provision references such as "(Art. 22(2)(a))" from the answer text: the cited provisions
+    are shown with each verified quotation, and the prose reads better without them. Deterministic, so the
+    model still writes item by item (asking it to omit numbers made it answer "see the items below")."""
+    out, i = [], 0
+    for m in _BRACKET_REF.finditer(text):
+        if m.start() < i:
+            continue
+        depth, j = 0, m.end() - 1
+        while j < len(text):
+            depth += {"(": 1, ")": -1}.get(text[j], 0)
+            if depth == 0:
+                break
+            j += 1
+        if depth:  # unbalanced: leave the text as it is
+            continue
+        out.append(text[i:m.start()])
+        i = j + 1
+    return re.sub(r"[ \t]+([.,;:])", r"\1", "".join(out) + text[i:])
 
 
 def with_quoted_list(answer: str, citations: list[dict]) -> str:

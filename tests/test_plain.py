@@ -159,3 +159,12 @@ def test_penalty_question_gets_the_fines_article_whole():
     assert [h.chunk["chunk_id"] for h in out] == ["gdpr.en.art33.1", "gdpr.en.art83.4", "gdpr.en.art83.5"]
     assert with_fines_articles(hits, [art33, *fines], "When must a breach be notified?") == hits
     assert len(with_fines_articles(hits, [art33, *fines], "Quelles amendes ?")) == 3
+
+
+def test_bracketed_references_are_stripped_from_answer_text():
+    from copilot.answer import without_bracket_refs
+    text = ("Yes. Three exceptions apply (Art. 22(2)): a contract (Art. 22(2)(a)); the law (GDPR Art. 22(2)(b)); "
+            "consent (Art. 22(2)(c)).\n- Fines up to EUR 10 000 000 (2%) (Art. 83(4)(a)).\n- Lists (see Annex III).")
+    assert without_bracket_refs(text) == ("Yes. Three exceptions apply: a contract; the law; consent.\n"
+                                          "- Fines up to EUR 10 000 000 (2%).\n- Lists (see Annex III).")
+    assert without_bracket_refs("Unbalanced (Art. 5(1) text") == "Unbalanced (Art. 5(1) text"
