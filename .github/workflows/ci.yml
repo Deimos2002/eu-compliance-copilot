@@ -2,7 +2,7 @@ name: ci
 
 on:
   push:
-    branches: [main, feat/fines-retrieval]  # TEMP: test image for the benchmark; revert before merge
+    branches: [main]
   pull_request:
 
 permissions:
@@ -52,7 +52,7 @@ jobs:
 
   image:
     needs: [test, secrets]
-    if: github.event_name == 'push'
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -73,6 +73,6 @@ jobs:
           push: true
           tags: |
             ${{ env.IMAGE }}:${{ github.sha }}
-            ${{ github.ref == 'refs/heads/main' && format('{0}:latest', env.IMAGE) || '' }}
+            ${{ env.IMAGE }}:latest
           cache-from: type=gha
           cache-to: type=gha,mode=max
