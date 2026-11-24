@@ -128,7 +128,8 @@ Methodology and per-question grades are in [`eval/benchmarks/`](eval/benchmarks/
 | Fines questions | Questions about fines or penalties get the fines articles whole (GDPR 83-84, AI Act 99-101), so the tier covering the article asked about is always in context (5 of 5 test cases) |
 | Conversations | Follow-up questions are rewritten into standalone questions; earlier turns are context, never a source |
 | Guardrails | Prompt injections, off-topic requests and noise are declined before retrieval; deterministic checks first, model classifier second |
-| Plain language (opt-in, off) | `COPILOT_PLAIN_REPLIES=1`: guard replies are worded in context by the model, with the fixed text as fallback. `COPILOT_PLAIN_LANGUAGE=1`: a second call rewrites verified answers in plain words with quotations and references protected; measured, and left off because it produced one incorrect answer |
+| Worded refusals | `COPILOT_PLAIN_REPLIES=1` (on in production): declines and refusals are worded in context by the model, from escaped user text, with the fixed text as fallback; a refusal never shows quotations |
+| Plain-language rewrite (off) | `COPILOT_PLAIN_LANGUAGE=1`: a second call rewrites verified answers in plain words with quotations and references protected; measured, and left off because it produced one incorrect answer |
 | Resilience | Fallback model on quota, budget or provider failure; verbatim extracts if every model is unavailable |
 | Cost control | Per-client rate limit; paid models share a persistent daily token cap; responses are cached; reasoning effort is minimised |
 | Privacy | Personal data is redacted from questions before retrieval, model calls, caching and logging |
@@ -145,14 +146,16 @@ flowchart LR
         C --> E["Embed changed chunks<br/>(mistral-embed)"] --> V[("embeddings.parquet")]
     end
     subgraph Online["Request path"]
-        Q["Question + history"] --> R["PII redaction"] --> G{"Input guard"}
-        G -- "off topic / noise" --> D["Decline"]
+        Q["Question + history"] --> R["PII redaction"] --> G{"Input guard<br/>injection patterns,<br/>vocabulary, classifier"}
+        G -- "injection / off topic / noise" --> D["Decline<br/>(worded reply,<br/>fixed fallback)"]
         G -- ok --> RW["Follow-up rewriting<br/>(helper model)"]
         RW --> S["Hybrid retrieval<br/>BM25 + vectors (RRF)<br/>provision-diverse"]
-        S --> X["Context expansion<br/>two best articles, whole,<br/>in reading order"]
-        X --> L["Answer model<br/>JSON: answer + quotations"]
+        S --> X["Context expansion<br/>two best articles whole;<br/>fines articles on fines questions"]
+        X --> L["Answer model<br/>JSON: short answer + quotations"]
         L --> VF["Citation verifier<br/>(deterministic)"]
-        VF --> A["Verified / partially verified /<br/>unverified answer"]
+        VF --> F["Formatting<br/>bracketed references removed;<br/>quotations go to cards"]
+        F --> A["Verified / partially verified /<br/>unverified answer"]
+        L -- "refused" --> RF["Refusal<br/>(no quotations shown)"]
     end
     C --> S
     V --> S
@@ -163,12 +166,13 @@ flowchart LR
 | Step | Module | Responsibility |
 |---|---|---|
 | Redaction | `copilot/pii.py` | Replace e-mails, phone numbers, IBANs, French NIR, card numbers, IP addresses and cued names with placeholders |
-| Guard | `copilot/guard.py` | Decline noise and off-topic requests; domain vocabulary (≈120 FR/EN terms) passes without a model call |
+| Guard | `copilot/guard.py` | Detect prompt injections with fixed FR/EN patterns, then decline noise and off-topic requests; domain vocabulary (≈120 FR/EN terms) passes without a model call. The decline is worded by the helper model when `COPILOT_PLAIN_REPLIES=1` (`copilot/plain.py`), else fixed text |
 | Rewriting | `copilot/answer.py` | Turn follow-ups into standalone questions; discard rewrites that copy an earlier question |
-| Retrieval | `copilot/retrieval.py`, `copilot/index.py` | BM25 and cosine search fused by reciprocal rank fusion; one chunk per provision (five of six slots reserved for articles), plus well-ranked sibling paragraphs and each article's opening paragraph. The two best-ranked articles are then given to the model whole, in reading order (`with_full_articles`): search on paragraphs, answer from articles |
-| Generation | `copilot/answer.py`, `copilot/llm.py` | The model sees numbered sources only and returns status, answer and quotations as JSON |
+| Retrieval | `copilot/retrieval.py`, `copilot/index.py` | BM25 and cosine search fused by reciprocal rank fusion; one chunk per provision (five of six slots reserved for articles), plus well-ranked sibling paragraphs and each article's opening paragraph. The two best-ranked articles are then given to the model whole, in reading order (`with_full_articles`): search on paragraphs, answer from articles. A question that mentions fines or penalties also gets the fines articles whole (GDPR 83-84, AI Act 99-101; `with_fines_articles`), so the tier covering the article asked about is in context |
+| Generation | `copilot/answer.py`, `copilot/llm.py` | The model sees numbered sources only and returns status, answer and quotations as JSON. The prompt asks for a one- or two-sentence direct answer, then one short line per item, under about 150 words, without dropping items |
 | Verification | `copilot/verify.py` | Each quotation must come from a retrieved source and match it verbatim (whitespace, typographic quotes, hyphen variants and case normalised; ordered elisions allowed). The displayed quotation is rebuilt from the official text |
-| Plain language (opt-in) | `copilot/plain.py` | Rewrite the verified answer for non-experts with quotations and legal references swapped for placeholders the model cannot edit; reject the rewrite if a placeholder is missing or duplicated, or a new quotation, reference or figure appears; re-run the verifier; otherwise keep the original. Word guard replies from escaped, untrusted user text, with the fixed message as fallback |
+| Formatting | `copilot/answer.py` | Bracketed references such as "(Art. 22(2)(a))" are removed from the prose (`without_bracket_refs`): the provisions are shown in the cards with each verified quotation. An answer that is only an introduction ending on a colon gets the verified quotations appended as its list (`with_quoted_list`). A refused answer carries no quotations |
+| Plain language (rewrite off) | `copilot/plain.py` | Rewrite the verified answer for non-experts with quotations and legal references swapped for placeholders the model cannot edit; reject the rewrite if a placeholder is missing or duplicated, or a new quotation, reference or figure appears; re-run the verifier; otherwise keep the original. Word guard replies from escaped, untrusted user text, with the fixed message as fallback |
 | Status | `copilot/answer.py` | `verified`, `partially_verified`, `unverified`, `refused`, `off_topic`, `clarify`, `unavailable` |
 
 ### Design decisions and what each one buys
@@ -198,6 +202,9 @@ Where a choice was not measured on its own, that is stated.
 | A deterministic verifier checks every quotation by string matching | Asking a model whether a quotation is genuine gives a different answer on different days; string matching gives the same one every time | No answer graded incorrect out of 27. Cost: one correct answer was withheld because its long quotations dropped a few words |
 | The displayed quotation is rebuilt from the official text | The model's own words must never appear inside a "verified" quotation | By construction |
 | Statuses instead of a single answer (`verified`, `partially_verified`, `unverified`, `refused`) | A wrong answer that looks right is worse than no answer | Unanswerable questions declined 3 of 3; the false-premise question was corrected |
+| Short answers, with the references removed by code rather than by the prompt | Long answers were too much to read. Asking the model to leave out article numbers made it answer "see the items below"; letting it write them and stripping the brackets keeps every item | Same 25 questions: 24 correct, 1 partial, 0 incorrect; median 95 words ([details](eval/benchmarks/README.md)) |
+| Fines articles added whole on fines questions | Retrieval found the article asked about but not always the fines paragraph for it, and the model then named the wrong tier (€20M / 4% for an Art. 33 breach, which is €10M / 2%) | Correct tier in 5 of 5 penalty cases (GDPR 83(4), 83(5); AI Act 99(4), 101) |
+| A refusal shows no quotations | Quoting the GDPR under "I can't answer that" reads as an answer | By construction; covered by tests |
 | Input guard: vocabulary check first, model classifier second | Most real questions contain legal vocabulary, so they pass without a model call; the rest need judgement | Out-of-scope questions (French CCTV rules, VAT) declined; the same model without the pipeline answered both from memory |
 | Plain-language rewrite behind protected spans, off by default | Non-experts need simpler words, but a rewrite must not touch what was verified. Quotations and references never reach the rewriting model, so they cannot be paraphrased; deterministic checks catch new references, quotations or figures; any failure shows the verified original | Same 25 questions: 23 correct and 0 incorrect with the flag off, 21 correct and **1 incorrect** with it on: the quotations survived, the plain sentences around one were wrong. Left off ([details](eval/benchmarks/README.md#plain-language-rewrite-opt-in-copilot_plain_language1-measured-not-enabled)) |
 | Prompt injections detected by fixed FR/EN patterns; only the reply wording is generated | A model must not decide whether it is being attacked, and the injected text must not steer the reply. It is passed HTML-escaped inside a data tag, the reply may not cite law, and the fixed message is the fallback | No false positive on the 185 benchmark questions; covered by tests |
@@ -271,7 +278,7 @@ from Container Apps settings in production. Any OpenAI-compatible provider works
 | `COPILOT_BUDGET_DB` | Location of the budget counter (a JSON file beside this path) | `/data/budget.sqlite` |
 | `OPENAI_REASONING_EFFORT` | Override for OpenAI reasoning models (default `minimal`) | unset |
 | `RATE_LIMIT_PER_MINUTE`, `RATE_LIMIT_PER_DAY` | Questions per client (0 disables) | `5`, `25` (defaults) |
-| `COPILOT_PLAIN_REPLIES` | `1`: guard replies (injection, off topic, unclear) are worded by the helper model; fixed text on any failure | unset (off) |
+| `COPILOT_PLAIN_REPLIES` | `1`: guard replies (injection, off topic, unclear) and refusals are worded by the helper model; fixed text on any failure | unset (off); `1` in production |
 | `COPILOT_PLAIN_LANGUAGE` | `1`: plain-language rewrite of verified answers (one extra call on the answer model, inside the daily cap, about 575 tokens and 2 s). Not recommended: see Evaluation | unset (off) |
 | `JUDGE_PROVIDER`, `JUDGE_MODEL` | Evaluation judge only | `groq`, `openai/gpt-oss-120b` |
 | `OPENAI_API_KEY`, `MISTRAL_API_KEY`, `GROQ_API_KEY`, `GEMINI_API_KEY` | Provider credentials | Container Apps secrets |
@@ -505,7 +512,8 @@ copilot/
   index.py         retriever construction
   answer.py        RAG pipeline, follow-up rewriting, closed-book baseline, fallbacks
   verify.py        deterministic citation verifier
-  guard.py         input guardrails
+  guard.py         input guardrails, prompt-injection patterns
+  plain.py         worded guard replies; plain-language rewrite with protected spans
   pii.py           personal-data redaction
   llm.py           provider client, cache, retries, budget cap, fallback
   judge.py         LLM judge
