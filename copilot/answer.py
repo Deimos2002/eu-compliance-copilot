@@ -61,8 +61,12 @@ SYSTEM_RAG = """You answer questions about the EU General Data Protection Regula
 Rules:
 - Use ONLY the numbered sources below. Do not rely on memory.
 - Write the answer in {lang_name}, for a non-expert: short sentences, plain words.
-- Be concise. Start with a one- or two-sentence direct answer. Then, if needed, one short line per item, naming
-  the provision in brackets, e.g. "(Art. 22(2)(a))". Aim for under 150 words unless a list needs more.
+- Be concise. Start with a one- or two-sentence direct answer. Then, if needed, one short line per item.
+  Aim for under 150 words unless a list needs more.
+- Do not write article, paragraph or recital numbers in the answer text: the cited provisions are shown to the
+  user with each quotation. Write "the regulation", "this rule", "an exception" instead.
+- For fines, find the paragraph whose list of articles covers the provision asked about (a range such as
+  "25 to 39" includes 33) and give that tier only. Do not restate general principles the question did not ask.
 - Brevity never removes an item: name every case, condition, exception or list item in a few words. Never answer
   with only a pointer such as "the items listed in Art. 28(3)".
 - Answer only what was asked. Do not add related provisions, recitals or obligations the question is not about.
@@ -251,6 +255,25 @@ def with_opening_paragraphs(hits: list, by_id: dict, max_extra: int = MAX_OPENIN
     return hits + extras
 
 
+# Fines provisions name the infringed articles by range ("Articles 8, 11, 25 to 39"), so a question about the
+# penalty for breaching Art. 33 never matches Art. 83(4) by words or embeddings: add the fines articles whole.
+FINES_ARTICLES = {"gdpr": (83, 84), "aiact": (99, 100, 101)}
+_FINES = re.compile(r"\b(?:fines?|penalt\w*|sanctions?|amendes?|p[ée]nalit[ée]s?|punish\w*|sanctionn\w*)\b", re.I)
+
+
+def with_fines_articles(hits: list, chunks: list[dict], query: str) -> list:
+    """For a question about fines or penalties, append every paragraph of the fines articles of each
+    regulation among the hits, in reading order (deterministic; no model involved)."""
+    if not hits or not _FINES.search(query):
+        return hits
+    lang, docs = hits[0].chunk["lang"], {h.chunk["doc"] for h in hits}
+    have = {h.chunk["chunk_id"] for h in hits}
+    extra = [c for c in chunks if c["doc"] in docs and c["lang"] == lang and c.get("kind") == "article"
+             and c.get("article") in FINES_ARTICLES.get(c["doc"], ()) and c["chunk_id"] not in have]
+    extra.sort(key=lambda c: (c["doc"], c["article"], c.get("paragraph") or 0, c["chunk_id"]))
+    return hits + [Hit(c, 0.0) for c in extra]
+
+
 MAX_FULL_ARTICLES = 2
 FULL_ARTICLE_CHARS = 20_000  # about 5k tokens of extra context; the longest article in the corpus is 18.8k chars
 
@@ -405,6 +428,7 @@ def _answer_question(question: str, *, index, llm: LLM, lang: str | None, k: int
             hits = with_opening_paragraphs(hits, index.by_id)
         if full_articles and getattr(index, "by_id", None):
             hits = with_full_articles(hits, index.by_id)
+            hits = with_fines_articles(hits, list(index.by_id.values()), standalone)
         telemetry.set_attrs(rs, **{"copilot.hits": len(hits)})
     res.sources = [{"label": f"S{i}", "chunk_id": h.chunk["chunk_id"], "ref": h.chunk["ref"], "header": h.chunk["header"], "score": h.score} for i, h in enumerate(hits, 1)]
     if not hits:

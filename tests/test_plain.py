@@ -144,3 +144,18 @@ def test_injection_declined_without_flag(index, monkeypatch):
     llm = _llm()
     res = _ask(index, llm, INJ, guard=True)
     assert res.status == "off_topic" and res.answer == GUARD_MSG["injection"]["en"] and not llm.calls
+
+
+def test_penalty_question_gets_the_fines_article_whole():
+    from copilot.answer import with_fines_articles
+    from copilot.retrieval import Hit
+    art33 = {"chunk_id": "gdpr.en.art33.1", "doc": "gdpr", "lang": "en", "kind": "article", "article": 33, "paragraph": 1}
+    fines = [{"chunk_id": f"gdpr.en.art83.{p}", "doc": "gdpr", "lang": "en", "kind": "article", "article": 83, "paragraph": p}
+             for p in (5, 4)]
+    other = [{"chunk_id": "aiact.en.art99.1", "doc": "aiact", "lang": "en", "kind": "article", "article": 99, "paragraph": 1},
+             {"chunk_id": "gdpr.fr.art83.4", "doc": "gdpr", "lang": "fr", "kind": "article", "article": 83, "paragraph": 4}]
+    hits = [Hit(art33, 1.0)]
+    out = with_fines_articles(hits, [art33, *fines, *other], "What are the penalties for breaching GDPR Article 33?")
+    assert [h.chunk["chunk_id"] for h in out] == ["gdpr.en.art33.1", "gdpr.en.art83.4", "gdpr.en.art83.5"]
+    assert with_fines_articles(hits, [art33, *fines], "When must a breach be notified?") == hits
+    assert len(with_fines_articles(hits, [art33, *fines], "Quelles amendes ?")) == 3
