@@ -207,3 +207,30 @@ Labels: `gpt5mini_live_concise_v1_subset`, `gpt5mini_live_concise_v2_subset` (`.
   q021 does not list the Art. 6(3) conditions. q016 (consent), partial in every earlier run, is now correct.
 - The follow-up that prompted the change ("Are there exceptions?" after an Art. 22 answer) went from about 450
   words over Art. 22, Art. 14 and Recital 71 to 86 words on Art. 22 only.
+
+## Fines retrieval and answers without article numbers (pipeline v6)
+
+**Date:** 2026-11-24. **Trigger:** "What are the penalties?" after a breach-notification answer was answered with
+the €20M / 4% tier, shown as verified. The right tier is Art. 83(4): up to €10M / 2%, because 83(4)(a) covers
+"Articles 8, 11, 25 to 39". Fines provisions name the infringed articles by range, so "33" never matches them by
+words or embeddings. The quotations were genuine but came from the wrong paragraph, which the verifier cannot catch.
+
+**Change.** (1) A question about fines, penalties or sanctions gets the fines articles whole, deterministically
+(GDPR 83-84, AI Act 99-101), plus a prompt rule to pick the paragraph whose range covers the article asked about.
+(2) Article references no longer appear in the answer text: the cited provisions are shown with each quotation.
+Asking the model to omit them made it point to "the items below" instead of naming them, so the model keeps
+writing references in brackets and the code removes them.
+
+| 25 questions | Correct | Partially correct | Incorrect | Words (median) | Tokens per question |
+|---|---:|---:|---:|---:|---:|
+| v5 (production before this change) | 22 | 3 | 0 | 69 | 3,820 |
+| v6, model asked to omit numbers (`d9e5e49`) | 19 | 5 | **1** | 76 | 3,955 |
+| v6, references stripped in code (`4598d23`) | **24** | 1 | **0** | 95 | 4,020 |
+
+**Penalty cases** (not in the 25; tier known): Art. 33 follow-up → 83(4); no DPO appointed → 83(4); right of
+access (FR) → 83(5); chatbot not disclosing AI → AI Act 99(4); general-purpose AI provider (FR) → 101.
+v6 final: **5 of 5 correct tiers**. (The first v6 run hit the test app's own daily token cap during these cases;
+they were re-run.)
+
+Labels: `gpt5mini_live_v6_nonumbers_subset`, `gpt5mini_live_v6_subset` (`.claude-opus-5-5.jsonl`). Still partial:
+q011 ("Usually no"). Cosmetic: q018 kept a stray closing parenthesis after some removed references.
