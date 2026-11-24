@@ -124,6 +124,7 @@ Methodology and per-question grades are in [`eval/benchmarks/`](eval/benchmarks/
 | Area | What it does |
 |---|---|
 | Grounded answers | Answers cite only retrieved regulation text; each quotation is verified verbatim and linked to EUR-Lex |
+| Concise answers | A direct answer first, one short line per item; the verified quotations appear in cards under the answer (median 69 words instead of 209, 22 of 25 correct and none incorrect) |
 | Conversations | Follow-up questions are rewritten into standalone questions; earlier turns are context, never a source |
 | Guardrails | Prompt injections, off-topic requests and noise are declined before retrieval; deterministic checks first, model classifier second |
 | Plain language (opt-in, off) | `COPILOT_PLAIN_REPLIES=1`: guard replies are worded in context by the model, with the fixed text as fallback. `COPILOT_PLAIN_LANGUAGE=1`: a second call rewrites verified answers in plain words with quotations and references protected; measured, and left off because it produced one incorrect answer |
