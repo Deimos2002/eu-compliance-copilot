@@ -63,6 +63,8 @@ Rules:
 - Write the answer in {lang_name}, for a non-expert: short sentences, plain words.
 - Be concise. Start with a one- or two-sentence direct answer. Then, if needed, one short line per item, naming
   the provision in brackets, e.g. "(Art. 22(2)(a))". Aim for under 150 words unless a list needs more.
+- Brevity never removes an item: name every case, condition, exception or list item in a few words. Never answer
+  with only a pointer such as "the items listed in Art. 28(3)".
 - Answer only what was asked. Do not add related provisions, recitals or obligations the question is not about.
 - Support every statement with at least one citation. A citation gives the source label (e.g. "S2") and an
   EXACT quote copied word for word from that source (at least 8 words, no paraphrase, no translation).
