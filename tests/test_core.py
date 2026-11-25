@@ -545,3 +545,15 @@ def test_api_returns_429_when_a_client_asks_too_often(index):
     assert client.post("/api/ask", json=q).status_code == 200
     r = client.post("/api/ask", json=q)
     assert r.status_code == 429 and "wait" in r.json()["detail"] and int(r.headers["retry-after"]) > 0
+
+
+def test_ask_log_line_has_model_and_tokens_but_no_question_text(index, caplog):
+    client = TestClient(create_app(index=index, llm=_fake_from_sources()))
+    caplog.set_level("INFO", logger="copilot.api")
+    question = "personal data breach notification"
+    client.post("/api/ask", json={"question": question, "lang": "en"})
+    (line,) = [r.getMessage() for r in caplog.records if r.getMessage().startswith("ask id=")]
+    assert f"qlen={len(question)}" in line and "status=" in line
+    for key in ("model=", "tokens_in=", "tokens_out=", "cached=", "citations=", "rejected=", "error=", "redacted="):
+        assert key in line
+    assert "breach" not in line
