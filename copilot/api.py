@@ -182,8 +182,13 @@ def create_app(index: BM25Index | None = None, llm=None, limiter: ratelimit.Rate
         rid, t0 = uuid.uuid4().hex[:8], time.monotonic()
         res = answer_question(body.question, index=get_index(), llm=get_llm(), lang=body.lang, guard=True,
                               history=[t.model_dump() for t in body.history], helper=get_helper())
-        log.info("ask id=%s lang=%s qlen=%d turns=%d status=%s latency=%.2fs", rid, res.lang, len(body.question),
-                 len(body.history), res.status, time.monotonic() - t0)
+        # Never the question or answer text: lengths, counts, statuses, the model and token usage only.
+        log.info("ask id=%s lang=%s qlen=%d turns=%d status=%s latency=%.2fs model=%s tokens_in=%s tokens_out=%s "
+                 "cached=%s citations=%d rejected=%d error=%s redacted=%s", rid, res.lang, len(body.question),
+                 len(body.history), res.status, time.monotonic() - t0, res.model or "-",
+                 res.usage.get("input_tokens", 0), res.usage.get("output_tokens", 0),
+                 bool(res.usage.get("cached")), len(res.citations), len(res.rejected), res.error_kind or "-",
+                 ",".join(res.redactions) or "-")
         return res.to_dict() | {"request_id": rid}
 
     return app
