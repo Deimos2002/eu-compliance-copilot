@@ -29,8 +29,12 @@ _STOP = set(
 )
 
 
+_DASHES = str.maketrans(dict.fromkeys("‐‑‒–—―−", "-"))
+
+
 def fold(text: str) -> str:
-    text = unicodedata.normalize("NFKD", text)
+    # gpt-5-mini writes "high‑risk" with U+2011, which patterns written as "high-risk" would miss
+    text = unicodedata.normalize("NFKD", text.translate(_DASHES))
     return "".join(c for c in text if not unicodedata.combining(c)).lower()
 
 
