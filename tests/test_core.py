@@ -338,7 +338,7 @@ def test_api_accepts_history(index):
 
 def _quota_exhausted(messages):
     from copilot.llm import LLMError
-    raise LLMError('mistral HTTP 429: {"message":"Requests rate limit exceeded"}')
+    raise LLMError('azure HTTP 429: {"message":"Requests rate limit exceeded"}')
 
 
 def test_quota_exhausted_gives_extractive_answer(index):
@@ -357,7 +357,7 @@ def test_hybrid_search_falls_back_to_keywords_when_embeddings_fail(index):
 
     class DownVectors:
         def search(self, *a, **k):
-            raise LLMError("mistral embeddings HTTP 429: quota")
+            raise LLMError("azure embeddings HTTP 429: quota")
 
     hybrid = HybridIndex(index, DownVectors())
     hits = hybrid.search("right to erasure", "en", 5)
@@ -536,7 +536,7 @@ def test_truncated_json_completion_is_a_provider_failure(monkeypatch):
         OpenAICompatLLM("openai", "gpt-5-mini", use_cache=False, max_retries=0).complete([{"role": "user", "content": "q"}])
 
 
-@pytest.mark.parametrize(("provider", "expected"), [("openai", 6000), ("azure", 6000), ("mistral", None)])
+@pytest.mark.parametrize(("provider", "expected"), [("openai", 6000), ("azure", 6000), ("groq", None)])
 def test_every_paid_provider_gets_the_long_answer_budget(index, provider, expected):
     """Regression (live, Azure): the budget was keyed on the name "openai", so on Azure long answers ran out at
     the default 1,500 tokens and the fallback model answered instead."""
@@ -582,7 +582,7 @@ def test_azure_provider_uses_the_resource_endpoint_and_stays_under_the_token_cap
 
     # A paid provider: the daily cap and the fallback wrap it exactly as they wrap OpenAI.
     for k, v in {"LLM_PROVIDER": "azure", "LLM_MODEL": "gpt-5-mini", "LLM_DAILY_TOKENS": "1000",
-                 "LLM_FALLBACK_PROVIDER": "mistral", "MISTRAL_API_KEY": "k"}.items():
+                 "LLM_FALLBACK_PROVIDER": "groq", "LLM_FALLBACK_MODEL": "m", "GROQ_API_KEY": "k"}.items():
         monkeypatch.setenv(k, v)
     llm = from_env()
     assert isinstance(llm, FallbackLLM) and isinstance(llm.primary, BudgetedLLM)

@@ -243,7 +243,7 @@ Where a choice was not measured on its own, that is stated.
 | Language and API | Python 3.12, FastAPI, Uvicorn, Pydantic |
 | Retrieval | BM25 (own implementation), DuckDB vector search, reciprocal rank fusion |
 | Data | Parquet via DuckDB, SHA-256 change detection |
-| Models | `gpt-5-mini` on Azure OpenAI, EU data zone (answers), Mistral `ministral-8b` (fallback), `text-embedding-3-small` on Azure OpenAI at 1024 dimensions (embeddings; `EMBED_PROVIDER`/`EMBED_MODEL` switch back to `mistral-embed`), Groq `gpt-oss-120b` (evaluation judge) |
+| Models | `gpt-5-mini` on Azure OpenAI, EU data zone (answers), `text-embedding-3-small` on Azure OpenAI at 1024 dimensions (embeddings), Groq `gpt-oss-120b` (evaluation judge) |
 | Infrastructure | Azure Container Apps and Jobs, Azure Files, Log Analytics, Application Insights, Bicep |
 | Delivery | GitHub Actions, GitHub Container Registry, Docker |
 | Quality | pytest (+ coverage), ruff, mypy, gitleaks, retrieval regression gate |
@@ -251,15 +251,15 @@ Where a choice was not measured on its own, that is stated.
 
 ## Getting started
 
-You need Python 3.11 or later and a free [Mistral API key](https://console.mistral.ai/). An OpenAI key is
-optional.
+You need Python 3.11 or later and an Azure OpenAI resource with a `gpt-5-mini` and a `text-embedding-3-small`
+deployment (or an OpenAI key).
 
 ```bash
 git clone https://github.com/Deimos2002/eu-compliance-copilot.git
 cd eu-compliance-copilot
 python -m venv .venv
 .venv/Scripts/python -m pip install -e ".[dev]"      # on macOS/Linux: .venv/bin/python
-cp .env.example .env                                 # add MISTRAL_API_KEY (and optionally OPENAI_API_KEY)
+cp .env.example .env                                 # add AZURE_OPENAI_ENDPOINT and AZURE_OPENAI_API_KEY
 .venv/Scripts/python -m copilot.ingest               # download and parse the regulations (FR + EN)
 .venv/Scripts/python -m copilot.ingest.embed         # build embeddings for hybrid retrieval (optional)
 .venv/Scripts/uvicorn copilot.api:app --reload       # http://127.0.0.1:8000
@@ -270,14 +270,14 @@ On Windows, set `PYTHONUTF8=1`. Without embeddings, retrieval falls back to BM25
 ## Configuration
 
 All settings are environment variables, read from `.env` locally (template: [`.env.example`](.env.example)) and
-from Container Apps settings in production. Any OpenAI-compatible provider works: `azure`, `openai`, `mistral`,
+from Container Apps settings in production. Any OpenAI-compatible provider works: `azure`, `openai`,
 `groq`, `gemini`, `ollama`.
 
 | Variable | Purpose | Production value |
 |---|---|---|
 | `LLM_PROVIDER`, `LLM_MODEL` | Answer model | `azure`, `gpt-5-mini` |
 | `HELPER_PROVIDER`, `HELPER_MODEL` | Guard and follow-up rewriting (defaults to the answer model) | `azure`, `gpt-5-mini` |
-| `LLM_FALLBACK_PROVIDER`, `LLM_FALLBACK_MODEL` | Used on quota, budget, outage or empty reply | `mistral`, `ministral-8b-2512` |
+| `LLM_FALLBACK_PROVIDER`, `LLM_FALLBACK_MODEL` | Optional backup model, used on quota, budget, outage or empty reply; unset, the answer shows the verbatim extracts | unset |
 | `LLM_DAILY_TOKENS` | Daily token cap shared by all paid-model calls | `100000` |
 | `COPILOT_BUDGET_DB` | Location of the budget counter (a JSON file beside this path) | `/data/budget.sqlite` |
 | `OPENAI_REASONING_EFFORT` | Override for OpenAI reasoning models (default `minimal`) | unset |
@@ -285,8 +285,9 @@ from Container Apps settings in production. Any OpenAI-compatible provider works
 | `COPILOT_PLAIN_REPLIES` | `1`: guard replies (injection, off topic, unclear) and refusals are worded by the helper model; fixed text on any failure | unset (off); `1` in production |
 | `COPILOT_PLAIN_LANGUAGE` | `1`: plain-language rewrite of verified answers (one extra call on the answer model, inside the daily cap, about 575 tokens and 2 s). Not recommended: see Evaluation | unset (off) |
 | `JUDGE_PROVIDER`, `JUDGE_MODEL` | Evaluation judge only | `groq`, `openai/gpt-oss-120b` |
-| `OPENAI_API_KEY`, `MISTRAL_API_KEY`, `GROQ_API_KEY`, `GEMINI_API_KEY` | Provider credentials | Container Apps secrets |
+| `OPENAI_API_KEY`, `GROQ_API_KEY`, `GEMINI_API_KEY` | Provider credentials | Container Apps secrets |
 | `AZURE_OPENAI_ENDPOINT`, `AZURE_OPENAI_API_KEY` | With `LLM_PROVIDER=azure`: the Azure OpenAI resource; `LLM_MODEL` is the deployment name, named after its model | the resource endpoint; the key is a Container Apps secret |
+| `EMBED_PROVIDER`, `EMBED_MODEL` | Embeddings for hybrid retrieval (provider defaults to `azure`) | `embed-small-eu` (a `text-embedding-3-small` deployment) |
 | `COPILOT_DATA_DIR`, `COPILOT_CACHE_DIR` | Data and response-cache directories | `/data`, `/tmp/copilot-cache` |
 | `APPLICATIONINSIGHTS_CONNECTION_STRING` | Enables tracing | Container Apps secret |
 | `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY`, `LANGFUSE_HOST` | Publishing the benchmark to Langfuse (evaluation only) | unset |
@@ -295,7 +296,7 @@ To change a model in production, update the environment; no rebuild is needed:
 
 ```bash
 az containerapp update --name copilot-api --resource-group rg-copilot \
-  --set-env-vars LLM_PROVIDER=mistral LLM_MODEL=ministral-8b-2512 HELPER_PROVIDER=mistral HELPER_MODEL=ministral-8b-2512
+  --set-env-vars LLM_PROVIDER=azure LLM_MODEL=gpt-5-mini
 ```
 
 To rotate a key:
@@ -377,7 +378,7 @@ flowchart TB
     JOB --- FS
     API --> AI
     ENV --> LA
-    API --> LLM["Azure OpenAI, Mistral"]
+    API --> LLM["Azure OpenAI"]
 ```
 
 The same image runs the API and a weekly refresh job, which re-downloads the regulations, detects changes and
@@ -395,7 +396,7 @@ az login
 az group create --name rg-copilot --location italynorth
 az deployment group create --resource-group rg-copilot --template-file infra/main.bicep \
   --parameters location=italynorth image=ghcr.io/deimos2002/eu-compliance-copilot:latest \
-               mistralApiKey=<key> openaiApiKey=<key> llmProvider=openai llmModel=gpt-5-mini \
+               azureOpenAiEndpoint=https://<resource>.openai.azure.com/ azureOpenAiApiKey=<key> \
                registryUsername=<github-user> registryPassword=<read:packages-token>
 az containerapp job start --name copilot-refresh --resource-group rg-copilot   # initial data load
 ```
@@ -460,7 +461,7 @@ no model call. The live API is not traced to Langfuse; users' questions are neve
 | Retriever (draft set, 33 questions with gold) | hit@1 | hit@6 | MRR |
 |---|---:|---:|---:|
 | BM25 | 0.58 | 0.88 | 0.69 |
-| Vector (`mistral-embed`) | 0.70 | 0.94 | 0.79 |
+| Vector (`mistral-embed`, before the switch to Azure) | 0.70 | 0.94 | 0.79 |
 | Hybrid (RRF) | 0.73 | 0.94 | 0.80 |
 
 Provision-diverse retrieval, scored once on the test splits, raised ClaimRAG hit@6 from 0.63 to 0.74 (MRR from

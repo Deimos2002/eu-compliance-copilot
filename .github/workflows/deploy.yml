@@ -2,8 +2,8 @@ name: deploy
 
 # Manual only: deploys infra/main.bicep with the chosen image tag.
 # Needs repository secrets AZURE_CLIENT_ID, AZURE_TENANT_ID, AZURE_SUBSCRIPTION_ID (OIDC federated
-# credential, no client secret), MISTRAL_API_KEY and GHCR_READ_TOKEN (read:packages PAT, needed while the
-# image package is private); variables AZURE_RESOURCE_GROUP and AZURE_LOCATION (a region the subscription policy allows).
+# credential, no client secret), AZURE_OPENAI_API_KEY and GHCR_READ_TOKEN (read:packages PAT, needed while the
+# image package is private); variables AZURE_OPENAI_ENDPOINT, AZURE_RESOURCE_GROUP and AZURE_LOCATION (a region the subscription policy allows).
 # See docs/03-deployment.md.
 on:
   workflow_dispatch:
@@ -35,7 +35,8 @@ jobs:
             --resource-group "${{ vars.AZURE_RESOURCE_GROUP }}" \
             --template-file infra/main.bicep \
             --parameters location="${{ vars.AZURE_LOCATION }}" image="$IMAGE" \
-                         mistralApiKey="${{ secrets.MISTRAL_API_KEY }}" \
+                         azureOpenAiEndpoint="${{ vars.AZURE_OPENAI_ENDPOINT }}" \
+                         azureOpenAiApiKey="${{ secrets.AZURE_OPENAI_API_KEY }}" \
                          registryUsername="${{ github.repository_owner }}" \
                          registryPassword="${{ secrets.GHCR_READ_TOKEN }}" \
             --query properties.outputs -o json

@@ -111,7 +111,7 @@ def test_azure_embedder_request(monkeypatch, tmp_path):
     e = embeddings.APIEmbedder()
     assert (e.provider, e.model, e.base_url) == ("azure", "embed-small-eu", "https://x.openai.azure.com/openai/v1")
     assert e._payload(["a"])["dimensions"] == embeddings.DIM and e._headers() == {"api-key": "k"}
-    monkeypatch.setenv("EMBED_PROVIDER", "mistral")
-    monkeypatch.setenv("MISTRAL_API_KEY", "m")
-    m = embeddings.APIEmbedder(model="mistral-embed")
+    monkeypatch.setenv("EMBED_PROVIDER", "gemini")
+    monkeypatch.setenv("GEMINI_API_KEY", "m")
+    m = embeddings.APIEmbedder(model="text-embedding-004")
     assert "dimensions" not in m._payload(["a"]) and m._headers() == {"Authorization": "Bearer m"}

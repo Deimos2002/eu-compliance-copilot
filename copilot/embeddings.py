@@ -20,9 +20,9 @@ from copilot.config import CACHE, load_dotenv
 from copilot.llm import MIN_INTERVAL_S, PROVIDERS, LLMError, _last_call, azure_base_url
 
 # Azure OpenAI deployment of text-embedding-3-small (on Azure the model name is the deployment name).
-# Override with EMBED_PROVIDER / EMBED_MODEL, e.g. mistral / mistral-embed.
+# Override with EMBED_PROVIDER / EMBED_MODEL (any OpenAI-compatible /embeddings provider).
 DEFAULT_PROVIDER, DEFAULT_MODEL = "azure", "embed-small-eu"
-DIM = 1024  # text-embedding-3 models are asked for 1024 dimensions, the size mistral-embed returns
+DIM = 1024  # text-embedding-3 models are asked for 1024 dimensions (the stored vector size)
 BATCH = 64
 
 
