@@ -64,9 +64,16 @@ Rules:
 - Write the answer in {lang_name}, for a non-expert: short sentences, plain words.
 - Be concise. Start with a one- or two-sentence direct answer. Then, if needed, one short line per item, naming
   the provision in brackets, e.g. "(Art. 22(2)(a))". Aim for under 150 words unless a list needs more.
-- Begin with "Yes" or "No" only when the question can be answered by yes or no. When the user asks what they must
-  do, first say whether the rule applies to them and why (e.g. the Annex III point that makes a system
-  high-risk), and from when it applies.
+- Begin with "Yes" or "No" only when the question can be answered by yes or no.
+- Treat the facts the user gives as settled and apply the law to them: "you are an employer", not "if you are an
+  employer". Write "if" only for a fact the user has not given. When an Annex III point in the sources covers
+  the use described, say the system is high-risk under that point.
+- When the user asks what they must do, first say whether and why the rule applies to them, and from when, and
+  which duty already applies today if the sources contain one (e.g. AI literacy, Art. 4). Then group the duties
+  by when to act. Each group starts on its own line with a short heading ending with a colon, e.g. "Before you
+  sign:", "Before go-live:", "While it runs:", fitted to the situation; under it, one line per duty starting
+  with "- ". Each duty in one group only, no dates repeated in the groups, no closing summary. Stay under 200
+  words.
 - AI Act dates: the date from which a rule applies is set by Article 113 (as amended), which is among the sources
   for AI Act questions; say it whenever you state an AI Act obligation. Article 111 only covers systems already
   on the market: never present it as the start date. Give only the dates of the obligations asked about.
@@ -77,10 +84,13 @@ Rules:
   "25 to 39" includes 33) and give that tier only. Do not restate general principles the question did not ask.
 - Brevity never removes an item: name every case, condition, exception or list item in a few words. Never answer
   with only a pointer such as "the items listed in Art. 28(3)".
-- Answer only what was asked. Do not add related provisions, recitals or obligations the question is not about.
+- Answer only what was asked. Do not add related provisions, recitals or obligations the question is not about
+  (no penalties, testing or enforcement unless asked); a duty that binds the user in the situation described is
+  part of the answer.
 - Support every statement with at least one citation. A citation gives the source label (e.g. "S2") and an
   EXACT quote copied word for word from that source (at least 8 words, no paraphrase, no translation).
-  The quotations are shown to the user below the answer: put them in "citations", not in the answer text.
+  The quotations are shown to the user below the answer: put them in "citations", not in the answer text, and
+  never write source labels such as "[S2]" in the answer.
 - If the question asks about conditions or exceptions, include every one the sources state.
 - When the sources list items (cases, obligations, prohibited practices, points (a), (b), (c)...), give every
   item, including those in later paragraphs of the same article. Never stop after the first few.
@@ -271,6 +281,16 @@ FINES_ARTICLES = {"gdpr": (83, 84), "aiact": (99, 100, 101)}
 _FINES = re.compile(r"\b(?:fines?|penalt\w*|sanctions?|amendes?|p[ée]nalit[ée]s?|punish\w*|sanctionn\w*)\b", re.I)
 
 
+_TESTING = re.compile(r"\btest|essai|sandbox|bac à sable", re.I)
+
+
+def without_unasked(hits: list, query: str) -> list:
+    """Drop penalties (Art. 99) and real-world testing (Art. 60) unless the question is about them: they rank on
+    words such as "deployer" or "provider", and gpt-5-mini then lists them as duties."""
+    unasked = {ref for ref, rx in (("AI Act Art. 99", _FINES), ("AI Act Art. 60", _TESTING)) if not rx.search(query)}
+    return [h for h in hits if h.chunk.get("article_ref") not in unasked] or hits
+
+
 def with_fines_articles(hits: list, chunks: list[dict], query: str) -> list:
     """For a question about fines or penalties, append every paragraph of the fines articles of each
     regulation among the hits, in reading order (deterministic; no model involved)."""
@@ -285,15 +305,21 @@ def with_fines_articles(hits: list, chunks: list[dict], query: str) -> list:
 
 
 DATES_ARTICLE = "AI Act Art. 113"
+LITERACY_ARTICLE = "AI Act Art. 4"
+DUTY_ARTICLES = {"AI Act Art. 16", "AI Act Art. 26"}  # obligations of providers / deployers of high-risk systems
 
 
 def with_application_dates(hits: list, by_id: dict) -> list:
     """An AI Act obligation comes with the date it applies from, set by Art. 113 (as amended), which rarely ranks
-    by words ("When must we comply?"): append it whenever AI Act articles were retrieved (about 300 tokens)."""
+    by words ("When must we comply?"): append it whenever AI Act articles were retrieved (about 300 tokens).
+    A provider's or deployer's duties also include AI literacy (Art. 4, in force since 2025), which shares no
+    words with the question: append it with Art. 16 or 26 (about 80 tokens)."""
     if not any(h.chunk.get("doc") == "aiact" and h.chunk.get("kind") == "article" for h in hits):
         return hits
     lang, have = hits[0].chunk["lang"], {h.chunk["chunk_id"] for h in hits}
-    extra = [c for c in by_id.values() if c.get("article_ref") == DATES_ARTICLE and c["lang"] == lang
+    refs = {DATES_ARTICLE} | ({LITERACY_ARTICLE} if any(h.chunk.get("article_ref") in DUTY_ARTICLES for h in hits)
+                              else set())
+    extra = [c for c in by_id.values() if c.get("article_ref") in refs and c["lang"] == lang
              and c["chunk_id"] not in have]
     return hits + [Hit(c, 0.0) for c in sorted(extra, key=lambda c: c["chunk_id"])]
 
@@ -303,8 +329,21 @@ _YES_NO = re.compile(r"(?:and |so |but |et |mais |alors )?(?:do|does|did|is|are|
                      r"je|tu|nous|vous))\b", re.I)
 NOTE = "AMENDMENTS"
 _NOTE_REF = re.compile(r";\s*AMENDMENTS\b|\bAMENDMENTS;\s*|\s*\(AMENDMENTS\)")
-# A bare "Citations:" closing the answer (gpt-5-mini) is a heading for the quotation cards, not a list to fill in.
-_TRAILING_LABEL = re.compile(r"\n+\s*(?:citations?|sources?|quotations?|quotes|r[ée]f[ée]rences?|extraits?)\s*:?\s*$", re.I)
+# A closing "Citations:" line (gpt-5-mini), bare or with a pointer such as "see attached quotes": the quotations
+# are shown as cards below the answer.
+_TRAILING_LABEL = re.compile(r"\n+\s*(?:citations?|sources?|quotations?|quotes|r[ée]f[ée]rences?|extraits?)\s*"
+                             r"(?::[^\n]*)?$", re.I)
+_SOURCE_LABELS = re.compile(r"[ \t]*(?:[\[(]S\d+[\])])+")  # "[S7]", "(S7)": internal source numbers
+# gpt-5-mini sometimes ends a list item with its supporting quote ("- Keep the logs ...: "shall keep the logs...""),
+# which the citation cards below the answer already show.
+_ITEM_QUOTE = re.compile(r"^(\s*[-*•].*?):\s*[\"“][^\"”\n]{15,}[\"”][ \t]*\.?[ \t]*$", re.M)
+# A group heading glued to the opening sentence ("... from 2 December 2027. Before you sign:") goes on its own line.
+_GLUED_HEADING = re.compile(r"(?<=[.!?])[ \t]+([A-Z][^.:\n]{2,60}:)[ \t]*\n")
+
+
+def tidy_layout(answer: str) -> str:
+    answer = _SOURCE_LABELS.sub("", _NOTE_REF.sub("", answer))
+    return _GLUED_HEADING.sub(r"\n\n\1\n", _ITEM_QUOTE.sub(r"\1.", answer))
 _VERDICT = re.compile(r"\s*(?:yes|no|oui|non)\s*[.,!:;—–-]\s*", re.I)
 
 
@@ -479,6 +518,7 @@ def _answer_question(question: str, *, index, llm: LLM, lang: str | None, k: int
             hits = with_fines_articles(hits, list(index.by_id.values()), standalone)
         if getattr(index, "by_id", None):
             hits = with_application_dates(hits, index.by_id)
+        hits = without_unasked(hits, standalone)
         telemetry.set_attrs(rs, **{"copilot.hits": len(hits)})
     res.sources = [{"label": f"S{i}", "chunk_id": h.chunk["chunk_id"], "ref": h.chunk["ref"], "header": h.chunk["header"], "score": h.score} for i, h in enumerate(hits, 1)]
     res.law = law_versions([h.chunk for h in hits])
@@ -525,8 +565,7 @@ def _answer_question(question: str, *, index, llm: LLM, lang: str | None, k: int
     checks = check_citations(cited, labels)
     res.citations = [{"label": c.label, "chunk_id": c.chunk_id, "ref": c.ref, "quote": c.quote} for c in checks if c.valid]
     res.rejected = [{"label": c.label, "ref": c.ref, "quote": c.quote, "reason": c.reason} for c in checks if not c.valid]
-    answer = _TRAILING_LABEL.sub("", without_false_verdict(answer_text(data), question))
-    answer = _NOTE_REF.sub("", answer)
+    answer = tidy_layout(_TRAILING_LABEL.sub("", without_false_verdict(answer_text(data), question)))
 
     if data.get("status") == "insufficient_sources":
         # Nothing was answered, so nothing is cited: quoting unrelated provisions under a refusal misleads.

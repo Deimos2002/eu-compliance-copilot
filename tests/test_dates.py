@@ -135,6 +135,13 @@ def test_trailing_citations_label_is_dropped(index):
     assert res.status == "verified" and res.answer.endswith("(Annex III).") and "«" not in res.answer
 
 
+def test_source_labels_and_citation_pointer_are_dropped(index):
+    # gpt-5-mini, 2026-12-09: "[S7]" after items and a closing "Citations: see attached exact quotes ...".
+    res, _ = _ask(index, "Keep the logs for at least six months from 2 December 2027. [S7][S23]\n"
+                         "Citations: see attached exact quotes supporting each duty.")
+    assert res.answer == "Keep the logs for at least six months from 2 December 2027."
+
+
 def test_quotes_of_the_amendment_note_are_dropped(index):
     # gpt-5-mini, 2026-12-09: cited the AMENDMENTS note (our summary, not law) next to Art. 113.
     answer = ("Deployers must follow the instructions for use from 2 December 2027 (postponed from 2 August 2026) "
@@ -218,3 +225,43 @@ def test_latest_consolidated_picks_the_newest_version():
     with httpx.Client(transport=httpx.MockTransport(handler)) as client:
         assert eurlex.latest_consolidated("aiact", client) == "02024R1689-20260727"
     assert eurlex.as_of("02024R1689-20260727") == "2026-07-27" and eurlex.as_of("32024R1689") is None
+
+
+def test_deployer_duties_bring_art_4_and_art_113():
+    from copilot.answer import with_application_dates
+    from copilot.retrieval import Hit
+    by_id = {c["chunk_id"]: c for c in (
+        {"chunk_id": f"aiact.en.art{n}.1", "article_ref": f"AI Act Art. {n}", "doc": "aiact", "kind": "article",
+         "lang": "en"} for n in (4, 5, 26, 113))}
+    refs = lambda hits: [h.chunk["article_ref"] for h in with_application_dates(hits, by_id)]  # noqa: E731
+    assert refs([Hit(by_id["aiact.en.art26.1"], 1.0)]) == ["AI Act Art. 26", "AI Act Art. 113", "AI Act Art. 4"]
+    assert refs([Hit(by_id["aiact.en.art5.1"], 1.0)]) == ["AI Act Art. 5", "AI Act Art. 113"]  # not a duty article
+
+
+def test_non_breaking_hyphen_is_read_as_a_hyphen():
+    # gpt-5-mini, 2026-12-09: "high‑risk" with U+2011 hid the topic, so a wrong date passed unchecked.
+    assert dates.topics_of("a high\u2011risk AI system for recruitment") == dates.topics_of("a high-risk AI system for recruitment")
+    assert dates.check_answer("Your CV tool is a high\u2011risk AI system, so these duties apply from 2 August 2026.")
+    assert not dates.check_answer("Your CV tool is a high\u2011risk AI system, so these duties apply from 2 December "
+                                  "2027. You must already support AI literacy.\nBefore go\u2011live (from 2 December 2027):")
+
+
+def test_layout_is_tidied():
+    from copilot.answer import tidy_layout
+    # gpt-5-mini, 2026-12-09: heading glued to the opening sentence, quotes and "(S3)" labels inside the items.
+    raw = ("It is high-risk; duties apply from 2 December 2027. Before go-live: \n"
+           "- Assign human oversight: \"shall assign human oversight to natural persons who have\" (S3).\n"
+           "- Keep logs for at least six months.")
+    assert tidy_layout(raw) == ("It is high-risk; duties apply from 2 December 2027.\n\nBefore go-live:\n"
+                                "- Assign human oversight.\n- Keep logs for at least six months.")
+    assert tidy_layout("- The ban covers “emotion recognition”.") == "- The ban covers “emotion recognition”."
+
+
+def test_penalties_and_testing_only_when_asked():
+    from copilot.answer import without_unasked
+    from copilot.retrieval import Hit
+    hits = [Hit({"chunk_id": f"aiact.en.art{n}.1", "article_ref": f"AI Act Art. {n}"}, 1.0) for n in (26, 60, 99)]
+    refs = lambda q: [h.chunk["article_ref"] for h in without_unasked(hits, q)]  # noqa: E731
+    assert refs("What must we do as deployer of a CV-ranking tool?") == ["AI Act Art. 26"]
+    assert refs("What fines apply to a deployer?") == ["AI Act Art. 26", "AI Act Art. 99"]
+    assert refs("Can we test it with real applicants first?") == ["AI Act Art. 26", "AI Act Art. 60"]
