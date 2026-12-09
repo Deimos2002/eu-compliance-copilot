@@ -16,7 +16,7 @@ def test_provider_outages_are_errors_and_every_status_is_counted():
     s = summarize("rag", rows)
     assert s["errors"] == 2
     assert s["status_counts"] == {"verified": 1, "partially_verified": 0, "unverified": 0, "refused": 0,
-                                  "off_topic": 1, "clarify": 0, "unavailable": 1, "error": 1}
+                                  "off_topic": 1, "clarify": 0, "about": 0, "unavailable": 1, "error": 1}
 
 
 def test_an_unknown_status_is_not_counted_as_answered():
