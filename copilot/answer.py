@@ -9,8 +9,9 @@ import json
 import re
 from dataclasses import asdict, dataclass, field
 
-from copilot import plain, telemetry
+from copilot import dates, plain, telemetry
 from copilot.guard import assess, has_domain_terms
+from copilot.ingest.eurlex import law_versions
 from copilot.llm import LLM, PAID, LLMError
 from copilot.pii import redact
 from copilot.retrieval import BM25Index, Hit, detect_lang
@@ -63,6 +64,14 @@ Rules:
 - Write the answer in {lang_name}, for a non-expert: short sentences, plain words.
 - Be concise. Start with a one- or two-sentence direct answer. Then, if needed, one short line per item, naming
   the provision in brackets, e.g. "(Art. 22(2)(a))". Aim for under 150 words unless a list needs more.
+- Begin with "Yes" or "No" only when the question can be answered by yes or no. When the user asks what they must
+  do, first say whether the rule applies to them and why (e.g. the Annex III point that makes a system
+  high-risk), and from when it applies.
+- AI Act dates: the date from which a rule applies is set by Article 113 (as amended), which is among the sources
+  for AI Act questions; say it whenever you state an AI Act obligation. Article 111 only covers systems already
+  on the market: never present it as the start date. Give only the dates of the obligations asked about.
+- An AMENDMENTS note may follow the sources. It is context, not a source: use it to say what changed (e.g.
+  that a date was postponed and from which date), never quote it, and cite Article 113 for the dates.
 - For fines, find the paragraph whose list of articles covers the provision asked about (a range such as
   "25 to 39" includes 33) and give that tier only. Do not restate general principles the question did not ask.
 - Brevity never removes an item: name every case, condition, exception or list item in a few words. Never answer
@@ -158,6 +167,8 @@ class AnswerResult:
     extracts: list[dict] = field(default_factory=list)  # verbatim passages shown when the model is unavailable
     error_kind: str | None = None  # "quota" or "provider" when status is "unavailable"
     rewrite: str | None = None  # plain-language layer: "applied", "generated", or the reason it fell back
+    law: list[dict] = field(default_factory=list)  # text of each regulation the sources come from (consolidated as of)
+    date_issues: list[dict] = field(default_factory=list)  # AI Act dates in the answer that disagree with copilot.dates
 
     def to_dict(self) -> dict:
         return asdict(self)
@@ -243,7 +254,7 @@ def with_opening_paragraphs(hits: list, by_id: dict, max_extra: int = MAX_OPENIN
         c = h.chunk
         if c.get("kind") != "article" or not c.get("paragraph") or c["paragraph"] == 1:
             continue
-        base = f"{c['doc']}.{c['lang']}.art{c['article']}.1"
+        base = re.sub(r"\.[^.]+(?:\.w\d+)?$", ".1", c["chunk_id"])  # art26.5.w2 -> art26.1, art4a.2 -> art4a.1
         opening = by_id.get(base) or by_id.get(base + ".w1")
         if opening and opening["chunk_id"] not in have:
             have.add(opening["chunk_id"])
@@ -270,6 +281,40 @@ def with_fines_articles(hits: list, chunks: list[dict], query: str) -> list:
              and c.get("article") in FINES_ARTICLES.get(c["doc"], ()) and c["chunk_id"] not in have]
     extra.sort(key=lambda c: (c["doc"], c["article"], c.get("paragraph") or 0, c["chunk_id"]))
     return hits + [Hit(c, 0.0) for c in extra]
+
+
+DATES_ARTICLE = "AI Act Art. 113"
+
+
+def with_application_dates(hits: list, by_id: dict) -> list:
+    """An AI Act obligation comes with the date it applies from, set by Art. 113 (as amended), which rarely ranks
+    by words ("When must we comply?"): append it whenever AI Act articles were retrieved (about 300 tokens)."""
+    if not any(h.chunk.get("doc") == "aiact" and h.chunk.get("kind") == "article" for h in hits):
+        return hits
+    lang, have = hits[0].chunk["lang"], {h.chunk["chunk_id"] for h in hits}
+    extra = [c for c in by_id.values() if c.get("article_ref") == DATES_ARTICLE and c["lang"] == lang
+             and c["chunk_id"] not in have]
+    return hits + [Hit(c, 0.0) for c in sorted(extra, key=lambda c: c["chunk_id"])]
+
+
+_YES_NO = re.compile(r"(?:and |so |but |et |mais |alors )?(?:do|does|did|is|are|was|were|can|could|should|shall|"
+                     r"must|may|might|will|would|has|have|had|am|est-ce|y a-t-il|\w+-(?:t-)?(?:il|elle|ils|elles|on|"
+                     r"je|tu|nous|vous))\b", re.I)
+_VERDICT = re.compile(r"\s*(?:yes|no|oui|non)\s*[.,!:;—–-]\s*", re.I)
+
+
+def is_yes_no(question: str) -> bool:
+    asked = [s.strip() for s in re.findall(r"[^.?!]*\?", question)] or [question.strip()]
+    return any(_YES_NO.match(s) for s in asked)
+
+
+def without_false_verdict(answer: str, question: str) -> str:
+    """Drop a leading "Yes." / "Non," when the question is not a yes/no question ("What must we do?")."""
+    m = _VERDICT.match(answer)
+    if not m or is_yes_no(question):
+        return answer
+    rest = answer[m.end():]
+    return rest[:1].upper() + rest[1:]
 
 
 MAX_FULL_ARTICLES = 2
@@ -427,14 +472,19 @@ def _answer_question(question: str, *, index, llm: LLM, lang: str | None, k: int
         if full_articles and getattr(index, "by_id", None):
             hits = with_full_articles(hits, index.by_id)
             hits = with_fines_articles(hits, list(index.by_id.values()), standalone)
+        if getattr(index, "by_id", None):
+            hits = with_application_dates(hits, index.by_id)
         telemetry.set_attrs(rs, **{"copilot.hits": len(hits)})
     res.sources = [{"label": f"S{i}", "chunk_id": h.chunk["chunk_id"], "ref": h.chunk["ref"], "header": h.chunk["header"], "score": h.score} for i, h in enumerate(hits, 1)]
+    res.law = law_versions([h.chunk for h in hits])
     if not hits:
         res.answer = UNVERIFIED[lang]
         return res
 
     block, labels = _sources_block(hits)
-    user_msg = f"SOURCES:\n\n{block}\n\nQUESTION: {question}"
+    ai_act = any(h.chunk.get("doc") == "aiact" for h in hits)
+    note = f"{dates.amendment_note()}\n\n" if ai_act else ""
+    user_msg = f"SOURCES:\n\n{block}\n\n{note}QUESTION: {question}"
     if turns:  # without history the prompt is byte-identical to before (evaluation cache stays valid)
         user_msg = (f"CONVERSATION SO FAR (context only, not a source):\n{_transcript(turns)}\n\n{user_msg}"
                     + (f"\nSTANDALONE FORM: {standalone}" if standalone != question else ""))
@@ -468,7 +518,7 @@ def _answer_question(question: str, *, index, llm: LLM, lang: str | None, k: int
     checks = check_citations(data.get("citations") or [], labels)
     res.citations = [{"label": c.label, "chunk_id": c.chunk_id, "ref": c.ref, "quote": c.quote} for c in checks if c.valid]
     res.rejected = [{"label": c.label, "ref": c.ref, "quote": c.quote, "reason": c.reason} for c in checks if not c.valid]
-    answer = answer_text(data)
+    answer = without_false_verdict(answer_text(data), question)
 
     if data.get("status") == "insufficient_sources":
         # Nothing was answered, so nothing is cited: quoting unrelated provisions under a refusal misleads.
@@ -491,7 +541,28 @@ def _answer_question(question: str, *, index, llm: LLM, lang: str | None, k: int
                 res.rewrite = "fallback:reverify"
             if usage:
                 res.usage["rewrite"] = usage
+        if ai_act:
+            check_dates(res, labels)
     return res
+
+
+def check_dates(res: AnswerResult, labels: dict[str, dict]) -> None:
+    """Quotes can be verbatim and the dates still wrong (a transitional clause read as the start date, or text
+    since amended). Each AI Act date the answer states must agree with copilot.dates: if one does not, the
+    answer is no longer "verified", and the table's dates are appended, with Art. 113 / 111 quoted when retrieved."""
+    issues = dates.check_answer(res.answer)
+    if not issues:
+        return
+    note, used = dates.correction(issues, res.lang)
+    res.status, res.answer = "partially_verified", f"{res.answer}\n\n{note}"
+    res.date_issues = [i.to_dict() for i in issues]
+    wanted = [{"source": label, "quote": m.quote[res.lang]} for m in used if m.article_ref
+              for label, chunk in labels.items() if chunk.get("article_ref") == m.article_ref]
+    have = {(c["label"], c["quote"]) for c in res.citations}
+    for c in check_citations(wanted, labels):
+        if c.valid and (c.label, c.quote) not in have:
+            have.add((c.label, c.quote))
+            res.citations.append({"label": c.label, "chunk_id": c.chunk_id, "ref": c.ref, "quote": c.quote})
 
 
 _BRACKET_REF = re.compile(r"\s*\((?=\s*(?:GDPR|RGPD|AI\s*Act|Art\b|Art\.|Articles?\b|article|Annex|Annexe|Recitals?|Consid)[^)]*\d)", re.I)

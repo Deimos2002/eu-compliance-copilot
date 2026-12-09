@@ -1,0 +1,192 @@
+"""AI Act application dates (Regulation (EU) 2026/1744): the code-checked table, the answer check that withholds
+"verified" from a wrong date, the yes/no opener, and reading the consolidated text. Synthetic data except
+test_table_quotes_are_in_the_ingested_text, which needs `python -m copilot.ingest`."""
+import datetime as dt
+import json
+
+import httpx
+import pytest
+
+from copilot import dates
+from copilot.answer import answer_question, is_yes_no, without_false_verdict
+from copilot.config import CHUNKS
+from copilot.ingest import eurlex
+from copilot.llm import FakeLLM
+from copilot.retrieval import BM25Index
+from copilot.verify import check_citation
+
+ART113 = ("This Regulation shall enter into force on the twentieth day following that of its publication in the "
+          "Official Journal of the European Union . It shall apply from 2 August 2026. However: (a) Chapters I and "
+          "II shall apply from 2 February 2025, with the exception of Article 5(1), first subparagraph, points (ba) "
+          "and (bb), and Article 5(1a) and (1b) which shall apply from 2 December 2026; (b) Chapter III Section 4, "
+          "Chapter V, Chapter VII and Chapter XII and Article 78 shall apply from 2 August 2025, with the exception "
+          "of Article 101; (c) Chapter III, Sections 1, 2, and 3, with the exception of Article 6(5), shall apply "
+          "from: (i) 2 December 2027 as regards AI systems classified as high-risk pursuant to Article 6(2) and "
+          "Annex III; and (ii) 2 August 2028 as regards AI systems classified as high-risk pursuant to Article 6(1) "
+          "and Annex I; (d) Articles 102 to 110 shall apply from 27 July 2026.")
+ART26 = ("1. Deployers of high-risk AI systems shall take appropriate technical and organisational measures to "
+         "ensure they use such systems in accordance with the instructions for use accompanying the systems.")
+QUOTE26 = "Deployers of high-risk AI systems shall take appropriate technical and organisational measures"
+
+
+def _chunk(cid, ref, article_ref, text, doc="aiact"):
+    return {"chunk_id": cid, "doc": doc, "lang": "en", "kind": "article", "paragraph": None, "ref": ref,
+            "article_ref": article_ref, "header": article_ref, "text": text,
+            "source_celex": "02024R1689-20260727" if doc == "aiact" else None}
+
+
+@pytest.fixture
+def index():
+    return BM25Index([_chunk("aiact.en.art26.1", "AI Act Art. 26(1)", "AI Act Art. 26", ART26),
+                      _chunk("aiact.en.art113", "AI Act Art. 113", "AI Act Art. 113", ART113)])
+
+
+def _ask(index, answer, question="What must deployers of high-risk AI systems do?"):
+    llm = FakeLLM(lambda m: json.dumps({"status": "answered", "answer": answer,
+                                       "citations": [{"source": "S1", "quote": QUOTE26}]}))
+    res = answer_question(question, index=index, llm=llm, lang="en", full_articles=False, expand_opening=False)
+    return res, llm
+
+
+# ---------------------------------------------------------------- the table
+
+
+def test_every_quote_states_its_date():
+    for m in dates.MILESTONES:
+        for lang, quote in m.quote.items():
+            assert m.key == "entry_into_force" or m.date in dates.find_dates(quote), (m.key, lang)
+        assert set(m.what) == {"en", "fr"} and m.date in dates.find_dates(m.what["en"])
+
+
+def test_amended_dates():
+    by = {m.key: m for m in dates.MILESTONES}
+    assert by["high_risk_annex_iii"].date == dt.date(2027, 12, 2) and by["high_risk_annex_iii"].previous == dt.date(2026, 8, 2)
+    assert by["high_risk_annex_i"].date == dt.date(2028, 8, 2) and by["high_risk_annex_i"].previous == dt.date(2027, 8, 2)
+    assert dates.allowed("literacy") == {dt.date(2025, 2, 2), dt.date(2026, 7, 27)}
+    assert dt.date(2026, 8, 2) not in dates.allowed("high_risk")
+
+
+@pytest.mark.skipif(not CHUNKS.exists(), reason="run `python -m copilot.ingest` first")
+def test_table_quotes_are_in_the_ingested_text():
+    from copilot.lakehouse import read_chunks
+
+    chunks = read_chunks(CHUNKS)
+    for m in dates.MILESTONES:
+        for lang, quote in m.quote.items():
+            arts = [c for c in chunks if c["article_ref"] == m.article_ref and c["lang"] == lang]
+            assert any(check_citation("S", quote, {"S": c}).valid for c in arts), (m.key, lang)
+    current = {c["source_celex"] for c in chunks if c["doc"] == "aiact" and c["kind"] != "recital"}
+    assert all((eurlex.as_of(c) or "") >= "2026-07-27" for c in current), current
+
+
+# ---------------------------------------------------------------- the answer check
+
+
+@pytest.mark.parametrize("text,bad", [
+    ("High-risk obligations apply from 2 August 2026 (Art. 111(2)).", "2026-08-02"),           # review question 1
+    ("Article 4 on AI literacy applies from the Regulation's entry into force.", "2024-08-01"),  # review question 2
+    ("Deployers must take AI literacy measures. This applies from the Regulation's entry into force.", "2024-08-01"),
+    ("L'obligation de maîtrise de l'IA s'applique depuis le 2 août 2026.", "2026-08-02"),
+    ("Annex I systems: from 2 Aug 2027.", "2027-08-02"),
+    ("The obligations for high-risk AI systems were postponed from 2 August 2026 to 2 December 2027.", None),
+    ("Les systèmes à haut risque de l'annexe III : à partir du 2 décembre 2027.", None),
+    ("Providers of GPAI models must comply from August 2, 2025.", None),
+    ("Staff training (AI literacy) has applied since 2 February 2025.", None),
+    ("The controller must notify within 72 hours, by 2 August 2026.", None),  # no AI Act topic: not checked
+])
+def test_check_answer(text, bad):
+    assert [i.date for i in dates.check_answer(text)] == ([bad] if bad else [])
+
+
+def test_find_dates_formats():
+    got = dates.find_dates("2 August 2026, 1er août 2024, December 2, 2027, 2028-08-02, 2 Aug. 2025, 31 Feb 2026")
+    assert got == [dt.date(2026, 8, 2), dt.date(2024, 8, 1), dt.date(2027, 12, 2), dt.date(2028, 8, 2), dt.date(2025, 8, 2)]
+
+
+def test_wrong_date_is_not_verified_and_is_corrected(index):
+    res, llm = _ask(index, "Yes. Deployers must follow the instructions for use. These high-risk obligations apply "
+                           "from 2 August 2026.")
+    assert res.status == "partially_verified" and res.date_issues[0]["date"] == "2026-08-02"
+    assert res.answer.startswith("Deployers") and "Date check" in res.answer and "2 December 2027" in res.answer
+    assert any(c["ref"] == "AI Act Art. 113" and "2 December 2027 as regards" in c["quote"] for c in res.citations)
+    prompt = llm.calls[0][-1]["content"]
+    assert "AMENDMENTS (Regulation (EU) 2026/1744" in prompt and "AI Act Art. 113" in prompt
+
+
+def test_correct_date_stays_verified(index):
+    res, _ = _ask(index, "Deployers must follow the instructions for use. These high-risk obligations apply from "
+                         "2 December 2027 for Annex III systems.")
+    assert res.status == "verified" and not res.date_issues and "Date check" not in res.answer
+    assert res.law == [{"doc": "aiact", "name": "AI Act", "celex": "02024R1689-20260727", "as_of": "2026-07-27",
+                        "url": "https://eur-lex.europa.eu/legal-content/EN/TXT/?uri=CELEX:02024R1689-20260727"}]
+
+
+def test_gdpr_answer_gets_no_ai_act_dates():
+    idx = BM25Index([_chunk("gdpr.en.art33.1", "GDPR Art. 33(1)", "GDPR Art. 33", ART26, doc="gdpr"),
+                     _chunk("aiact.en.art113", "AI Act Art. 113", "AI Act Art. 113", ART113)])
+    res, llm = _ask(idx, "Deployers must follow instructions; this applies from 2 August 2026.",
+                    question="deployers organisational measures instructions")
+    assert [s["ref"] for s in res.sources] == ["GDPR Art. 33(1)"] and "AMENDMENTS" not in llm.calls[0][-1]["content"]
+    assert res.status == "verified" and res.law[0]["as_of"] is None and res.law[0]["celex"] == "32016R0679"
+
+
+# ---------------------------------------------------------------- yes / no opener
+
+
+@pytest.mark.parametrize("question,yes_no", [
+    ("We are a 300-person company about to buy a SaaS tool that ranks CVs. What do we have to do as the deployer?", False),
+    ("Do we have to train our staff on AI under the AI Act, and since when?", True),
+    ("When do the obligations apply? Has that date been postponed?", True),
+    ("Devons-nous former notre personnel ?", True),
+    ("Quelles obligations pour le déployeur ?", False),
+])
+def test_is_yes_no(question, yes_no):
+    assert is_yes_no(question) is yes_no
+
+
+def test_verdict_dropped_only_for_open_questions():
+    assert without_false_verdict("Yes. As the deployer, you must ...", "What do we have to do?") == "As the deployer, you must ..."
+    assert without_false_verdict("Oui, vous devez ...", "Que devons-nous faire ?") == "Vous devez ..."
+    assert without_false_verdict("Yes. You must ...", "Must we train staff?") == "Yes. You must ..."
+    assert without_false_verdict("No personal data is needed.", "What data is needed?") == "No personal data is needed."
+
+
+# ---------------------------------------------------------------- the consolidated text
+
+
+CONSOLIDATED = """<html><body>
+<div class="eli-subdivision" id="art_5"><p class="title-article-norm">Article 5</p>
+<div class="eli-title" id="art_5.tit_1"><p class="stitle-article-norm">Pratiques interdites</p></div>
+<div class="norm"><span class="no-parag">1. </span><div class="norm inline-element">Les pratiques suivantes sont interdites:</div></div>
+<p class="modref"><a title="32026R1744: INSERTED">▼M1</a></p>
+<div class="grid-container grid-list"><div class="list"><span>b bis) </span></div><div><p class="norm">la génération d'images intimes</p></div></div>
+<div class="norm"><span class="no-parag">1 bis. </span><div class="norm inline-element">Aux fins du paragraphe 1, ►M1 point b bis) ◄</div></div>
+</div>
+<div class="eli-subdivision" id="art_4a"><p class="title-article-norm">Article 4 bis</p>
+<div class="eli-title" id="art_4a.tit_1"><p class="stitle-article-norm">Biais</p></div>
+<div class="norm"><span class="no-parag">1. </span><div class="norm inline-element">Les fournisseurs peuvent traiter.</div></div>
+</div>
+<div class="eli-subdivision" id="art_105"><p class="title-article-norm">Article 105</p>
+<p class="norm">La directive est modifiée:</p>
+<div class="norm"><span class="no-parag">‘5. </span><div class="norm inline-element">Texte cité d'un autre acte.</div></div>
+</div></body></html>"""
+
+
+def test_parse_consolidated_text():
+    rows = {r["chunk_id"]: r for r in eurlex.parse(CONSOLIDATED, "aiact", "fr", celex="02024R1689-20260727")}
+    assert set(rows) == {"aiact.fr.art5.1", "aiact.fr.art5.1a", "aiact.fr.art4a.1", "aiact.fr.art105"}
+    assert rows["aiact.fr.art5.1"]["text"] == "1. Les pratiques suivantes sont interdites: b bis) la génération d'images intimes"
+    assert rows["aiact.fr.art5.1a"]["ref"] == "AI Act Art. 5(1a)" and "►" not in rows["aiact.fr.art5.1a"]["text"]
+    assert rows["aiact.fr.art4a.1"]["header"].startswith("Règlement IA — Article 4 bis") and rows["aiact.fr.art4a.1"]["article"] == 4
+    assert rows["aiact.fr.art105"]["paragraph"] is None  # a quoted "‘5." amends another act: not a paragraph here
+    assert {r["source_celex"] for r in rows.values()} == {"02024R1689-20260727"}
+    assert eurlex.parse(CONSOLIDATED, "aiact", "fr", kinds=("recital",)) == []
+
+
+def test_latest_consolidated_picks_the_newest_version():
+    def handler(request):
+        rows = ["02024R1689-20240712", "02024R1689-20260727", "02024R1689"]
+        return httpx.Response(200, json={"results": {"bindings": [{"celex": {"value": v}} for v in rows]}})
+    with httpx.Client(transport=httpx.MockTransport(handler)) as client:
+        assert eurlex.latest_consolidated("aiact", client) == "02024R1689-20260727"
+    assert eurlex.as_of("02024R1689-20260727") == "2026-07-27" and eurlex.as_of("32024R1689") is None
