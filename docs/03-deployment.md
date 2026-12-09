@@ -21,7 +21,7 @@ Azure resource group
 - **One image, two roles.** The API runs `uvicorn copilot.api:app`; the job runs `python -m copilot.refresh` (fetch the regulations → rebuild chunks if a source changed → embed only new or changed chunks).
 - **Shared data volume.** Raw texts, `chunks.parquet` and `embeddings.parquet` live on Azure Files at `/data`. Parquet writes are atomic (temp file + rename) so the API never reads a half-written file. The API loads data at start-up, so a new refresh is picked up at the next cold start (frequent with scale-to-zero).
 - **No SQLite on the share.** SQLite locking is unsafe on SMB network shares, so response caches stay on local disk (`/tmp/copilot-cache`); the embedding job uses the Parquet file itself as its incremental cache.
-- **Secrets** (Mistral / Groq keys, App Insights connection string) are Container Apps secrets, injected as environment variables. Nothing is baked into the image.
+- **Secrets** (Azure OpenAI key, App Insights connection string) are Container Apps secrets, injected as environment variables. Nothing is baked into the image.
 
 ## Decision: no PostgreSQL / pgvector yet
 
@@ -49,7 +49,7 @@ Before deploying, set **budget alerts** at $10 / $25 / $50 in Cost Management.
    az group create --name rg-copilot --location <allowed-EU-region>
    az deployment group create --resource-group rg-copilot --template-file infra/main.bicep \
      --parameters location=<allowed-EU-region> image=ghcr.io/deimos2002/eu-compliance-copilot:latest \
-                  mistralApiKey=<key> registryUsername=Deimos2002 registryPassword=<read:packages token>
+                  azureOpenAiEndpoint=https://<resource>.openai.azure.com/ azureOpenAiApiKey=<key> registryUsername=Deimos2002 registryPassword=<read:packages token>
    ```
    Pass the keys interactively or from local variables rather than typing them into a shared shell history.
 3. **Load the data once** (the share starts empty; the API answers 503 until then):
@@ -65,7 +65,7 @@ Before deploying, set **budget alerts** at $10 / $25 / $50 in Cost Management.
 
 ## Continuous deployment (optional)
 
-`deploy.yml` deploys on demand from GitHub using OIDC (no stored Azure password): create an app registration with a federated credential for the repository, grant it Contributor on the resource group, then add secrets `AZURE_CLIENT_ID`, `AZURE_TENANT_ID`, `AZURE_SUBSCRIPTION_ID`, `MISTRAL_API_KEY`, `GHCR_READ_TOKEN` (the `read:packages` token) and variables `AZURE_RESOURCE_GROUP`, `AZURE_LOCATION` (e.g. `italynorth`).
+`deploy.yml` deploys on demand from GitHub using OIDC (no stored Azure password): create an app registration with a federated credential for the repository, grant it Contributor on the resource group, then add secrets `AZURE_CLIENT_ID`, `AZURE_TENANT_ID`, `AZURE_SUBSCRIPTION_ID`, `AZURE_OPENAI_API_KEY`, `GHCR_READ_TOKEN` (the `read:packages` token) and variables `AZURE_OPENAI_ENDPOINT`, `AZURE_RESOURCE_GROUP`, `AZURE_LOCATION` (e.g. `italynorth`).
 
 ## CI evaluation gate
 

@@ -85,3 +85,33 @@ def test_hybrid_over_real_chunks(small):
     hyb = HybridIndex(BM25Index(chunks), vec)
     refs = [h.chunk["article_ref"] for h in hyb.search("notify the supervisory authority of a personal data breach", "en", 6)]
     assert "GDPR Art. 33" in refs
+
+
+def test_vector_index_ignores_another_models_vectors(small, tmp_path):
+    from copilot.lakehouse import write_embeddings
+
+    chunks, _ = small
+    emb = FakeEmbedder(dim=64)
+    vecs = emb.embed([chunk_text(c) for c in chunks])
+    rows = [(c["chunk_id"], c["lang"], "sha", m, v) for c, v in zip(chunks, vecs, strict=True) for m in ("fake-embed", "old")]
+    path = tmp_path / "emb.parquet"
+    write_embeddings(rows, path, 64)
+    vec = VectorIndex.from_parquet(chunks, path, emb, 64)
+    assert vec.con.execute("SELECT count(*) FROM emb").fetchone()[0] == len(chunks)
+
+
+def test_azure_embedder_request(monkeypatch, tmp_path):
+    from copilot import embeddings
+
+    monkeypatch.setattr(embeddings, "CACHE", tmp_path)
+    for k, v in {"AZURE_OPENAI_ENDPOINT": "https://x.openai.azure.com/", "AZURE_OPENAI_API_KEY": "k"}.items():
+        monkeypatch.setenv(k, v)
+    monkeypatch.delenv("EMBED_PROVIDER", raising=False)
+    monkeypatch.delenv("EMBED_MODEL", raising=False)
+    e = embeddings.APIEmbedder()
+    assert (e.provider, e.model, e.base_url) == ("azure", "embed-small-eu", "https://x.openai.azure.com/openai/v1")
+    assert e._payload(["a"])["dimensions"] == embeddings.DIM and e._headers() == {"api-key": "k"}
+    monkeypatch.setenv("EMBED_PROVIDER", "gemini")
+    monkeypatch.setenv("GEMINI_API_KEY", "m")
+    m = embeddings.APIEmbedder(model="text-embedding-004")
+    assert "dimensions" not in m._payload(["a"]) and m._headers() == {"Authorization": "Bearer m"}

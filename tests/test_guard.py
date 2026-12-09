@@ -24,7 +24,7 @@ def _llm(in_scope=None, relevant=None, fail=False):
         calls.append(messages)
         system = messages[0]["content"]
         if fail:
-            raise LLMError("mistral HTTP 429: quota")
+            raise LLMError("azure HTTP 429: quota")
         if "input filter" in system:
             return json.dumps({"in_scope": in_scope})
         if "standalone question" in system:
@@ -154,7 +154,7 @@ def test_failed_rewrite_does_not_glue_an_earlier_question_onto_a_standalone_one(
     from copilot.llm import FakeLLM, LLMError
 
     def down(m):
-        raise LLMError("mistral HTTP 429")
+        raise LLMError("azure HTTP 429")
 
     hist = [{"role": "user", "content": "How quickly must a personal data breach be notified to the supervisory authority?"},
             {"role": "assistant", "content": "Within 72 hours."}]

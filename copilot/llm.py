@@ -1,4 +1,4 @@
-"""OpenAI-compatible chat client for OpenAI, Mistral, Groq, Gemini and Ollama, with an on-disk cache.
+"""OpenAI-compatible chat client for Azure OpenAI, OpenAI, Groq, Gemini and Ollama, with an on-disk cache.
 
 The cache (SQLite in .cache/, git-ignored) makes evaluation reruns free and reproducible and
 survives rate-limit interruptions. Keys come from the environment; they are never logged.
@@ -27,13 +27,12 @@ PROVIDERS = {
     # Azure OpenAI: the base URL is the resource's own endpoint (AZURE_OPENAI_ENDPOINT), and LLM_MODEL is the
     # deployment name. Name the deployment after its model ("gpt-5-mini") so reasoning-model handling applies.
     "azure": ("", "AZURE_OPENAI_API_KEY"),
-    "mistral": ("https://api.mistral.ai/v1", "MISTRAL_API_KEY"),
     "groq": ("https://api.groq.com/openai/v1", "GROQ_API_KEY"),
     "gemini": ("https://generativelanguage.googleapis.com/v1beta/openai", "GEMINI_API_KEY"),
     "ollama": ("http://localhost:11434/v1", None),
 }
 # Client-side pacing so free tiers don't throttle us (seconds between calls per provider).
-MIN_INTERVAL_S = {"openai": 0.0, "mistral": 1.5, "groq": 2.5, "gemini": 4.5, "ollama": 0.0}
+MIN_INTERVAL_S = {"openai": 0.0, "groq": 2.5, "gemini": 4.5, "ollama": 0.0}
 # Groq: "tokens per day (TPD)" / "requests per day (RPD)"; Gemini: "...PerDay...".
 DAILY_QUOTA = re.compile(r"per day|PerDay|\(TPD\)|\(RPD\)|insufficient_quota", re.I)  # OpenAI: credit used up
 # OpenAI reasoning models (gpt-5 family, o-series): fixed temperature, max_completion_tokens, and hidden
@@ -64,6 +63,13 @@ class LLMError(RuntimeError):
     pass
 
 
+def azure_base_url() -> str:
+    endpoint = os.environ.get("AZURE_OPENAI_ENDPOINT", "").rstrip("/")
+    if not endpoint:
+        raise LLMError("AZURE_OPENAI_ENDPOINT is not set (add it to .env)")
+    return f"{endpoint}/openai/v1"
+
+
 class OpenAICompatLLM:
     def __init__(self, provider: str, model: str, *, timeout: float = 90, max_retries: int = 6, use_cache: bool = True,
                  max_backoff_s: float = 60):
@@ -75,10 +81,7 @@ class OpenAICompatLLM:
         self.provider, self.model = provider, model
         self.base_url, key_var = PROVIDERS[provider]
         if provider == "azure":
-            endpoint = os.environ.get("AZURE_OPENAI_ENDPOINT", "").rstrip("/")
-            if not endpoint:
-                raise LLMError("AZURE_OPENAI_ENDPOINT is not set (add it to .env)")
-            self.base_url = f"{endpoint}/openai/v1"
+            self.base_url = azure_base_url()
         self._key = os.environ.get(key_var, "") if key_var else ""
         if key_var and not self._key:
             raise LLMError(f"{key_var} is not set (add it to .env)")
@@ -264,19 +267,19 @@ class FallbackLLM:
 def from_env(role: str = "answer") -> LLM:
     """role: "answer" (LLM_*), "judge" (JUDGE_*) or "helper" (HELPER_*: the short guard and follow-up rewriting
     calls, defaulting to the answer model). Paid models (answer or helper) share one daily token cap
-    (LLM_DAILY_TOKENS) and are backed by a free model (LLM_FALLBACK_PROVIDER / LLM_FALLBACK_MODEL)."""
+    (LLM_DAILY_TOKENS) and, if LLM_FALLBACK_PROVIDER / LLM_FALLBACK_MODEL are set, backed by that model."""
     load_dotenv()
     prefix = {"judge": "JUDGE", "helper": "HELPER"}.get(role, "LLM")
     if role == "helper" and not os.environ.get("HELPER_PROVIDER"):
         prefix = "LLM"
-    provider = os.environ.get(f"{prefix}_PROVIDER", "mistral")
-    model = os.environ.get(f"{prefix}_MODEL", "mistral-small-latest")
+    provider = os.environ.get(f"{prefix}_PROVIDER", "azure")
+    model = os.environ.get(f"{prefix}_MODEL", "gpt-5-mini")
     llm: LLM = OpenAICompatLLM(provider, model)
     if role == "judge":
         return llm
     if provider in PAID and os.environ.get("LLM_DAILY_TOKENS"):
         llm = BudgetedLLM(llm, int(os.environ["LLM_DAILY_TOKENS"]))
     if os.environ.get("LLM_FALLBACK_PROVIDER") and os.environ["LLM_FALLBACK_PROVIDER"] != provider:
-        fallback = OpenAICompatLLM(os.environ["LLM_FALLBACK_PROVIDER"], os.environ.get("LLM_FALLBACK_MODEL", "ministral-8b-2512"))
+        fallback = OpenAICompatLLM(os.environ["LLM_FALLBACK_PROVIDER"], os.environ["LLM_FALLBACK_MODEL"])
         llm = FallbackLLM(llm, fallback)
     return llm

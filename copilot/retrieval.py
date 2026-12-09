@@ -124,9 +124,10 @@ class VectorIndex:
         self.by_id = {c["chunk_id"]: c for c in chunks}
         self.embedder, self.dim = embedder, dim
         self.con = duckdb.connect()
-        if parquet is not None:
+        if parquet is not None:  # only vectors from the query's model: another model's vectors are not comparable
             self.con.execute(
-                f"CREATE TABLE emb AS SELECT chunk_id, lang, vec::FLOAT[{dim}] AS vec FROM read_parquet('{parquet.as_posix()}')"
+                f"CREATE TABLE emb AS SELECT chunk_id, lang, vec::FLOAT[{dim}] AS vec FROM read_parquet('{parquet.as_posix()}') "
+                "WHERE model = ?", [embedder.model],
             )
         else:
             from copilot.lakehouse import load_vectors

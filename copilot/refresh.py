@@ -9,14 +9,14 @@ from __future__ import annotations
 
 import json
 
-from copilot.config import CHUNKS, EMBEDDINGS
+from copilot.config import CHUNKS
 from copilot.ingest.__main__ import run as ingest
 from copilot.ingest.embed import run as embed
 
 
 def main() -> None:
     changed = ingest(offline=False)
-    stats = embed() if changed or not EMBEDDINGS.exists() else {"skipped": "no source changed"}
+    stats = embed()  # incremental: no API call unless a chunk or the embedding model changed
     print(json.dumps({"changed_sources": changed, "embeddings": stats, "chunks_file": str(CHUNKS)}))
 
 

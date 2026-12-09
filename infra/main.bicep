@@ -16,21 +16,25 @@ param prefix string = 'copilot'
 param image string
 
 @description('LLM provider and pinned model for answers.')
-param llmProvider string = 'mistral'
-param llmModel string = 'ministral-8b-2512'
+param llmProvider string = 'azure'
+param llmModel string = 'gpt-5-mini'
 
+@description('Azure OpenAI resource endpoint, e.g. https://<resource>.openai.azure.com/, with deployments named after llmModel and embedModel.')
+param azureOpenAiEndpoint string
 @secure()
-param mistralApiKey string
+param azureOpenAiApiKey string
+@description('Azure OpenAI deployment of text-embedding-3-small (hybrid retrieval).')
+param embedModel string = 'embed-small-eu'
 
 @secure()
 @description('Optional; only needed if llmProvider is groq.')
 param groqApiKey string = ''
 
 @secure()
-@description('Optional; only needed if llmProvider is openai (paid: capped per day, free Mistral fallback).')
+@description('Optional; only needed if llmProvider is openai (paid: capped per day).')
 param openaiApiKey string = ''
 
-@description('Daily token cap for a paid answer model (0 = no cap). Past it, the free fallback model answers.')
+@description('Daily token cap for a paid answer model (0 = no cap). Past it, answers fall back to the verbatim extracts.')
 param llmDailyTokens int = 100000
 
 @description('Refresh schedule (cron, UTC). Default: Mondays 03:00.')
@@ -125,7 +129,7 @@ resource envStorage 'Microsoft.App/managedEnvironments/storages@2026-07-01' = {
 
 var secrets = concat(
   [
-    { name: 'mistral-api-key', value: mistralApiKey }
+    { name: 'azure-openai-key', value: azureOpenAiApiKey }
     { name: 'appinsights-connection', value: appInsights.properties.ConnectionString }
   ],
   empty(groqApiKey) ? [] : [ { name: 'groq-api-key', value: groqApiKey } ],
@@ -141,23 +145,17 @@ var envVars = concat(
   [
     { name: 'LLM_PROVIDER', value: llmProvider }
     { name: 'LLM_MODEL', value: llmModel }
-    { name: 'MISTRAL_API_KEY', secretRef: 'mistral-api-key' }
+    { name: 'AZURE_OPENAI_ENDPOINT', value: azureOpenAiEndpoint }
+    { name: 'AZURE_OPENAI_API_KEY', secretRef: 'azure-openai-key' }
+    { name: 'EMBED_MODEL', value: embedModel }
+    { name: 'LLM_DAILY_TOKENS', value: string(llmDailyTokens) } // shared daily cap, counter on the persistent share
+    { name: 'COPILOT_BUDGET_DB', value: '/data/budget.sqlite' }
     { name: 'APPLICATIONINSIGHTS_CONNECTION_STRING', secretRef: 'appinsights-connection' }
     { name: 'COPILOT_DATA_DIR', value: '/data' }
     { name: 'COPILOT_CACHE_DIR', value: '/tmp/copilot-cache' }
   ],
   empty(groqApiKey) ? [] : [ { name: 'GROQ_API_KEY', secretRef: 'groq-api-key' } ],
-  // Paid answers: only the final answer uses OpenAI, capped per day (counter on the persistent share), with
-  // the free Mistral model as fallback and for the short guard / follow-up rewriting calls.
-  empty(openaiApiKey) ? [] : [
-    { name: 'OPENAI_API_KEY', secretRef: 'openai-api-key' }
-    { name: 'LLM_DAILY_TOKENS', value: string(llmDailyTokens) }
-    { name: 'COPILOT_BUDGET_DB', value: '/data/budget.sqlite' }
-    { name: 'LLM_FALLBACK_PROVIDER', value: 'mistral' }
-    { name: 'LLM_FALLBACK_MODEL', value: 'ministral-8b-2512' }
-    { name: 'HELPER_PROVIDER', value: 'mistral' }
-    { name: 'HELPER_MODEL', value: 'ministral-8b-2512' }
-  ]
+  empty(openaiApiKey) ? [] : [ { name: 'OPENAI_API_KEY', secretRef: 'openai-api-key' } ]
 )
 
 var dataVolume = [ { name: 'data', storageType: 'AzureFile', storageName: envStorage.name } ]
