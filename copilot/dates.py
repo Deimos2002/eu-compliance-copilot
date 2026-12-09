@@ -146,7 +146,11 @@ TOPICS = {
     "transparency": r"transparen|article 50\b|art\. ?50\b|synthetic|deep ?fake|chatbot|hypertrucage|contenus? de synthese",
     "penalties": r"penalt|\bfines?\b|sanction|amendes?\b",
     "entry_into_force": r"entry into force|entered into force|entre(?:ra)? en vigueur",
+    # Weakest: a sentence about chapters or the whole Regulation restates Art. 113 (see topics_of).
+    "schedule": r"\bchapters?\b|\bchapitres?\b|this regulation|the (?:rest of the |whole )?(?:regulation|ai act)\b|"
+                r"\ble (?:present |reste du )?reglement\b|texte entier|\bart(?:icle)?\.? ?113\b",
 }
+SCHEDULE = "schedule"
 HIDES = {"large_scale_it": {"high_risk"}, "annex_iii": {"high_risk"}, "annex_i": {"high_risk"}}
 _TOPIC_RE = {k: re.compile(v) for k, v in TOPICS.items()}
 
@@ -166,6 +170,7 @@ _DATE = re.compile(
 _FROM_ENTRY = re.compile(r"(?:from|since|as from|a partir de|des|depuis)\s+(?:the |its |l.|son |sa )?"
                          r"(?:regulation.s |ai act.s )?(?:entry into force|entree en vigueur)")
 _SENTENCE = re.compile(r"(?<=[.;!?])\s+|\n+")
+_QUOTED = re.compile(r"«[^»]*»|“[^”]*”|\"[^\"\n]*\"")  # the law quoted verbatim is not a claim of the answer
 # A sentence saying a date was moved may name the old one ("postponed from 2 August 2026 to 2 December 2027").
 _SUPERSEDED_TALK = re.compile(r"origin|previous|initial|postpon|delay|defer|moved|pushed|instead|replac|amend|"
                               r"no longer|was set|were due|was due|report|auparavant|au lieu|decal|repouss|modifi")
@@ -202,12 +207,13 @@ def find_dates(text: str) -> list[dt.date]:
 
 
 def topics_of(sentence: str) -> set[str]:
+    """Known topics of a sentence. "schedule" (chapters, the Regulation as a whole) only when no other is named."""
     s = fold(sentence)
     found = {k for k, rx in _TOPIC_RE.items() if rx.search(s)}
     for specific, hidden in HIDES.items():
         if specific in found:
             found -= hidden
-    return found
+    return found - {SCHEDULE} or found
 
 
 def allowed(topic: str) -> set[dt.date]:
@@ -229,14 +235,14 @@ def check_answer(answer: str) -> list[DateIssue]:
     """Sentences that state a date for a known AI Act topic that the table does not give for it."""
     issues: list[DateIssue] = []
     seen: set[str] = set()
-    for sentence in filter(None, (s.strip() for s in _SENTENCE.split(answer))):
-        topics, dates = topics_of(sentence), find_dates(sentence)
-        if _FROM_ENTRY.search(fold(sentence)):  # "applies from the entry into force": a date, not the topic
+    for sentence in filter(None, (s.strip() for s in _SENTENCE.split(_QUOTED.sub(" ", answer)))):
+        dates = find_dates(sentence)
+        if _FROM_ENTRY.search(fold(sentence)):  # "applies from the entry into force": a date, not a topic
             dates.append(D(2024, 8, 1))
-            topics.discard("entry_into_force")
-        seen |= topics
+        topics = topics_of(_FROM_ENTRY.sub(" ", fold(sentence)))
+        seen |= topics - {SCHEDULE}
         topics = topics or set(seen)  # "This applies from ..." is about what the answer named before
-        if not topics:
+        if not topics or topics == {SCHEDULE}:  # nothing to check, or a restatement of Art. 113's own schedule
             continue
         ok = set().union(*(allowed(t) for t in topics))
         if _SUPERSEDED_TALK.search(fold(sentence)):

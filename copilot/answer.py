@@ -300,6 +300,8 @@ def with_application_dates(hits: list, by_id: dict) -> list:
 _YES_NO = re.compile(r"(?:and |so |but |et |mais |alors )?(?:do|does|did|is|are|was|were|can|could|should|shall|"
                      r"must|may|might|will|would|has|have|had|am|est-ce|y a-t-il|\w+-(?:t-)?(?:il|elle|ils|elles|on|"
                      r"je|tu|nous|vous))\b", re.I)
+# A bare "Citations:" closing the answer (gpt-5-mini) is a heading for the quotation cards, not a list to fill in.
+_TRAILING_LABEL = re.compile(r"\n+\s*(?:citations?|sources?|quotations?|quotes|r[ée]f[ée]rences?|extraits?)\s*:?\s*$", re.I)
 _VERDICT = re.compile(r"\s*(?:yes|no|oui|non)\s*[.,!:;—–-]\s*", re.I)
 
 
@@ -518,7 +520,7 @@ def _answer_question(question: str, *, index, llm: LLM, lang: str | None, k: int
     checks = check_citations(data.get("citations") or [], labels)
     res.citations = [{"label": c.label, "chunk_id": c.chunk_id, "ref": c.ref, "quote": c.quote} for c in checks if c.valid]
     res.rejected = [{"label": c.label, "ref": c.ref, "quote": c.quote, "reason": c.reason} for c in checks if not c.valid]
-    answer = without_false_verdict(answer_text(data), question)
+    answer = _TRAILING_LABEL.sub("", without_false_verdict(answer_text(data), question))
 
     if data.get("status") == "insufficient_sources":
         # Nothing was answered, so nothing is cited: quoting unrelated provisions under a refusal misleads.

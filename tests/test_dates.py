@@ -93,6 +93,14 @@ def test_table_quotes_are_in_the_ingested_text():
     ("Providers of GPAI models must comply from August 2, 2025.", None),
     ("Staff training (AI literacy) has applied since 2 February 2025.", None),
     ("The controller must notify within 72 hours, by 2 August 2026.", None),  # no AI Act topic: not checked
+    # gpt-5-mini, 2026-12-09: a quoted passage of Art. 113 is the law, not a claim of the answer.
+    ("From 2 December 2027 you must follow the deployer obligations for high-risk AI systems in Annex III.\n"
+     "- « It shall apply from 2 August 2026 … (c) Chapter III, Sections 1, 2, and 3 »", None),
+    # gpt-5-mini, 2026-12-09: other parts of Art. 113 restated after the high-risk dates.
+    ("Pour les systèmes d'IA classés haut risque sous l'annexe III: à partir du 2 décembre 2027. Certaines parties "
+     "s'appliquent plus tôt: les chapitres I et II dès le 2 février 2025; le texte entier est applicable à partir "
+     "du 2 août 2026, sauf exceptions indiquées à l'art.113.", None),
+    ("Chapter III high-risk obligations under the Regulation apply from 2 August 2026.", "2026-08-02"),
 ])
 def test_check_answer(text, bad):
     assert [i.date for i in dates.check_answer(text)] == ([bad] if bad else [])
@@ -119,6 +127,12 @@ def test_correct_date_stays_verified(index):
     assert res.status == "verified" and not res.date_issues and "Date check" not in res.answer
     assert res.law == [{"doc": "aiact", "name": "AI Act", "celex": "02024R1689-20260727", "as_of": "2026-07-27",
                         "url": "https://eur-lex.europa.eu/legal-content/EN/TXT/?uri=CELEX:02024R1689-20260727"}]
+
+
+def test_trailing_citations_label_is_dropped(index):
+    # gpt-5-mini ended its answer with "Citations:", and every quotation was then pasted into the prose.
+    res, _ = _ask(index, "Deployers must follow the instructions for use from 2 December 2027 (Annex III).\n\nCitations:")
+    assert res.status == "verified" and res.answer.endswith("(Annex III).") and "«" not in res.answer
 
 
 def test_gdpr_answer_gets_no_ai_act_dates():
