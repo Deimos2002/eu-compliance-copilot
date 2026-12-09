@@ -23,6 +23,7 @@ from pydantic import BaseModel, Field
 from copilot import ratelimit, telemetry
 from copilot.answer import DISCLOSURE, answer_question
 from copilot.config import CHUNKS
+from copilot.ingest.eurlex import law_versions
 from copilot.lakehouse import read_chunks
 from copilot.llm import LLMError
 from copilot.retrieval import BM25Index
@@ -170,6 +171,8 @@ def create_app(index: BM25Index | None = None, llm=None, limiter: ratelimit.Rate
             "provider": getattr(llm, "provider", None),
             "model": getattr(llm, "model", None),
             "disclosure": DISCLOSURE,
+            # Which text answers come from: the consolidated version date of an amended act (None until warm).
+            "law": law_versions(getattr(state["index"], "by_id", {}).values()) if state["index"] is not None else None,
         }
 
     @app.get("/api/provision/{chunk_id}")

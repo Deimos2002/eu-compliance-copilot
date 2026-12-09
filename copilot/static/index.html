@@ -95,6 +95,7 @@
   .md ul { padding-left: 20px; }
   .md li { margin: 5px 0; }
   .md strong { font-weight: 700; }
+  .asof { margin-top: 8px; font-size: 13px; color: var(--dim); }
   .foot { margin-top: 14px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 14px; color: var(--dim); }
   .chip { background: var(--chip); color: var(--on-mark); font-size: 14px; font-weight: 600; padding: 6px 11px; border-radius: 6px; transition: background .2s, transform .15s var(--ease); }
   .chip:hover, .chip[aria-expanded="true"] { background: var(--chip-on); }
@@ -246,6 +247,8 @@ const T = {
     law: "Texte officiel", loading: "Chargement du texte officiel", lawError: "Le texte complet n'a pas pu être chargé. Voici la citation vérifiée.", quoteIs: "Citation vérifiée",
     reasons: { unknown_source: "renvoie à un passage qui n'a pas été lu", quote_too_short: "trop courte pour être vérifiée", quote_not_in_source: "absente du texte officiel" }, retry: "Réessayer",
     thinking: "Lecture des textes officiels",
+    consolidated: (d) => `version consolidée du ${d}`, published: "texte publié au Journal officiel",
+    dateIssue: "Les citations sont conformes au texte officiel, mais une date de la réponse ne correspond pas aux dates d'application du règlement sur l'IA (article 113 modifié) : voir la correction ci-dessous",
     copy: "Copier", copied: "Copié", netError: "Le service ne répond pas. Réessayez dans un instant.", untitled: "Nouvelle conversation",
     theme: "Thème", themes: { auto: "Auto", light: "Clair", dark: "Sombre" },
     disclosure: "Vous échangez avec un système d'intelligence artificielle. Les réponses sont générées automatiquement à partir des textes officiels cités et ne constituent pas un avis juridique. Les données personnelles détectées sont retirées avant traitement ; les conversations restent dans cet onglet.",
@@ -281,6 +284,8 @@ const T = {
     law: "Official text", loading: "Loading the official text", lawError: "The full text could not be loaded. Here is the verified quotation.", quoteIs: "Verified quotation",
     reasons: { unknown_source: "points to a passage that was not read", quote_too_short: "too short to be checked", quote_not_in_source: "not in the official text" }, retry: "Try again",
     thinking: "Reading the official texts",
+    consolidated: (d) => `consolidated text of ${d}`, published: "text as published in the Official Journal",
+    dateIssue: "The quotations match the official text, but a date in the answer does not match the AI Act's application dates (Article 113 as amended): see the correction below",
     copy: "Copy", copied: "Copied", netError: "The service is not responding. Please try again in a moment.", untitled: "New conversation",
     theme: "Theme", themes: { auto: "Auto", light: "Light", dark: "Dark" },
     disclosure: "You are interacting with an AI system. Answers are generated automatically from the cited official texts and are not legal advice. Detected personal data is removed before processing; conversations stay in this tab.",
@@ -288,6 +293,11 @@ const T = {
   },
 };
 const CELEX = { gdpr: "32016R0679", aiact: "32024R1689" };
+// Text each regulation is answered from ({doc, name, celex, as_of}), from /api/health and each answer: an amended act
+// is read from its consolidated version, whose date is shown; its recitals stay those of the act as published.
+const LAW = {};
+const day = (iso) => new Date(`${iso}T00:00:00Z`).toLocaleDateString(lang === "fr" ? "fr-FR" : "en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
+const lawLine = (x) => `${refName(x.name)}${lang === "fr" ? " :" : ":"} ${x.as_of ? T[lang].consolidated(day(x.as_of)) : T[lang].published}`;
 const MAX_TURNS = 6, STORE = "cc.convs.v2", THEME = "cc.theme", THEMES = ["auto", "light", "dark"];
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -347,7 +357,8 @@ function refName(ref) {
 const whole = (id) => id.split(".").slice(0, 3).join(".");   // "aiact.en.art50.1" -> "aiact.en.art50"
 function eurlex(id) {
   const [doc, l, node] = id.split(".");
-  return `https://eur-lex.europa.eu/legal-content/${l.toUpperCase()}/TXT/?uri=CELEX:${CELEX[doc]}#${node.replace(/^(art|rct|anx)/, "$1_")}`;
+  const celex = node.startsWith("rct") ? CELEX[doc] : LAW[doc]?.celex || CELEX[doc];
+  return `https://eur-lex.europa.eu/legal-content/${l.toUpperCase()}/TXT/?uri=CELEX:${celex}#${node.replace(/^(art|rct|anx)/, "$1_")}`;
 }
 
 // Where the verified words are in the official paragraph. Same rules as copilot/verify.py (case, typographic quotes and
@@ -466,7 +477,9 @@ function userMsg(text) {
 
 function answerMsg(d, retry) {
   const t = T[lang], st = d.status || "error", cites = d.citations || [], srcs = d.sources || [], rej = d.rejected || [];
-  const good = ["verified", "partially_verified"].includes(st), verdict = (t.verdict[st] || t.verdict.error)(cites.length, rej.length);
+  const good = ["verified", "partially_verified"].includes(st), dates = (d.date_issues || []).length > 0;
+  const verdict = dates ? t.dateIssue : (t.verdict[st] || t.verdict.error)(cites.length, rej.length);
+  for (const x of d.law || []) LAW[x.doc] = x;
   const el = document.createElement("article"), l = esc(d.lang || lang);
   const chips = [];   // one per provision, whatever the number of quotations taken from it
   for (const c of cites) if (!chips.some((x) => x.ref === c.ref)) chips.push(c);
@@ -478,11 +491,12 @@ function answerMsg(d, retry) {
   el.innerHTML = `
     ${d.standalone_question ? `<p class="side">${t.interp} ${esc(d.standalone_question)}</p>` : ""}
     ${(d.redactions || []).length ? `<p class="side">${t.redacted} <b>${d.redactions.map((c) => esc(t.cats[c] || c)).join(", ")}</b></p>` : ""}
-    ${good ? "" : `<p class="side${["error", "unverified"].includes(st) ? " bad" : ""}"><b>${esc(t.status[st] || st)}.</b> ${esc(verdict)}.</p>`}
+    ${good && !dates ? "" : `<p class="side${["error", "unverified"].includes(st) || dates ? " bad" : ""}"><b>${esc(t.status[st] || st)}.</b> ${esc(verdict)}.</p>`}
     <div class="md" lang="${l}">${md(d.answer)}</div>
     ${(d.extracts || []).map(extract).join("")}
-    <div class="foot">${chips.map((c) => chip(c.chunk_id, c.ref)).join("")}${good ? `<span>${esc(verdict)}</span>` : ""}
-      <div class="acts">${retry ? `<button type="button" class="retry">${t.retry}</button>` : ""}${srcs.length ? `<button type="button" class="read" aria-expanded="false" aria-controls="law">${t.read(srcs.length)}</button>` : ""}<button type="button" class="copy">${t.copy}</button></div></div>`;
+    <div class="foot">${chips.map((c) => chip(c.chunk_id, c.ref)).join("")}${good && !dates ? `<span>${esc(verdict)}</span>` : ""}
+      <div class="acts">${retry ? `<button type="button" class="retry">${t.retry}</button>` : ""}${srcs.length ? `<button type="button" class="read" aria-expanded="false" aria-controls="law">${t.read(srcs.length)}</button>` : ""}<button type="button" class="copy">${t.copy}</button></div></div>
+    ${(d.law || []).length ? `<p class="asof">${d.law.map((x) => esc(lawLine(x))).join(" · ")}</p>` : ""}`;
   el.querySelectorAll(".chip").forEach((b) => b.addEventListener("click", () =>
     showLaw(d, b.dataset.id, b, b.dataset.k && d.extracts[b.dataset.k].text.replace(/\s*\[…\]$/, ""))));
   el.querySelector(".read")?.addEventListener("click", (e) => showRead(d, e.currentTarget));
@@ -561,6 +575,14 @@ function showLatest(behavior) {
   if (u) $("#scroll").scrollTo({ top: u.offsetTop - 14, behavior: calm ? "auto" : behavior });
 }
 
+function docLinks() {
+  for (const [id, doc, ref] of [["#doc-gdpr", "gdpr", "gdprRef"], ["#doc-aia", "aiact", "aiaRef"]]) {
+    const x = LAW[doc];
+    $(id).href = `https://eur-lex.europa.eu/legal-content/${lang.toUpperCase()}/TXT/?uri=CELEX:${x?.celex || CELEX[doc]}`;
+    $(`${id} span`).textContent = T[lang][ref] + (x?.as_of ? `, ${T[lang].consolidated(day(x.as_of))}` : "");
+  }
+}
+
 function setLang(l) {
   lang = l;
   document.documentElement.lang = l;
@@ -568,7 +590,7 @@ function setLang(l) {
   document.querySelectorAll("[data-i18n]").forEach((e) => (e.textContent = t[e.dataset.i18n]));
   document.querySelectorAll("[data-i18n-label]").forEach((e) => e.setAttribute("aria-label", t[e.dataset.i18nLabel]));
   document.querySelectorAll("[data-lang]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.lang === l)));
-  for (const [id, celex] of [["#doc-gdpr", CELEX.gdpr], ["#doc-aia", CELEX.aiact]]) $(id).href = `https://eur-lex.europa.eu/legal-content/${l.toUpperCase()}/TXT/?uri=CELEX:${celex}`;
+  docLinks();
   $("#examples").innerHTML = t.suggestions.map(([label, full]) => `<button type="button" data-q="${esc(full)}">${esc(label)}</button>`).join("");
   $("#examples").querySelectorAll("button").forEach((b) => b.addEventListener("click", () => ask(b.dataset.q)));
   setTheme(theme); closeLaw();
@@ -647,6 +669,7 @@ matchMedia("(max-width: 860px)").addEventListener("change", () => { $("#chat").i
 
 try { theme = localStorage.getItem(THEME) || "auto"; } catch (_) {}
 setLang(load() || (navigator.language?.startsWith("fr") ? "fr" : "en"));
+fetch("/api/health").then((r) => r.json()).then((h) => { for (const x of h.law || []) LAW[x.doc] = x; docLinks(); }).catch(() => {});
 if (!touch()) q.focus();
 </script>
 </body>

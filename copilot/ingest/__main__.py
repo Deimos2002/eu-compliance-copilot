@@ -28,24 +28,41 @@ def run(offline: bool = False) -> list[str]:
     rows, changed = [], []
 
     with httpx.Client(headers={"User-Agent": "compliance-copilot/0.1"}) as client:
-        for doc in eurlex.DOCS:
+        for doc, (celex, _) in eurlex.DOCS.items():
+            # (raw file, CELEX, chunk kinds read from it): an amended act is read from its latest consolidated
+            # version, except its recitals, which only the act as published carries.
+            sources: list[tuple[str, str, tuple[str, ...]]] = [(f"eurlex/{doc}_{{lang}}.html", celex, eurlex.KINDS)]
+            if doc in eurlex.CONSOLIDATED:
+                key = f"eurlex/{doc}_EN.html"
+                current = manifest.get(key, {}).get("celex", "")
+                if not offline:
+                    try:
+                        current = eurlex.latest_consolidated(doc, client)
+                    except (httpx.HTTPError, ValueError, KeyError) as exc:  # keep the last known version
+                        print(f"consolidated version lookup failed for {doc} ({exc}); keeping {current or 'none'}")
+                if not eurlex.as_of(current):
+                    raise SystemExit(f"no consolidated version of {doc} known; run once online")
+                sources = [(f"eurlex/{doc}_{{lang}}.html", current, ("article", "annex")),
+                           (f"eurlex/{doc}_{{lang}}.oj.html", celex, ("recital",))]
             for lang in eurlex.LANGS:
-                key = f"eurlex/{doc}_{lang.upper()}.html"
-                path = RAW / key
-                if offline:
-                    data, url = path.read_bytes(), manifest.get(key, {}).get("url", "")
-                else:
-                    data, url = eurlex.fetch(doc, lang, client)
-                    path.write_bytes(data)
-                digest = eurlex.sha256(data)
-                if manifest.get(key, {}).get("sha256") != digest:
-                    changed.append(key)
-                    manifest[key] = {
-                        "url": url,
-                        "sha256": digest,
-                        "fetched_at": dt.datetime.now(dt.UTC).isoformat(timespec="seconds"),
-                    }
-                rows.extend(eurlex.parse(data, doc, lang, digest))
+                for pattern, version, kinds in sources:
+                    key = pattern.format(lang=lang.upper())
+                    path = RAW / key
+                    if offline:
+                        data, url = path.read_bytes(), manifest.get(key, {}).get("url", "")
+                    else:
+                        data, url = eurlex.fetch(doc, lang, client, version)
+                        path.write_bytes(data)
+                    digest = eurlex.sha256(data)
+                    if manifest.get(key, {}).get("sha256") != digest:
+                        changed.append(key)
+                        manifest[key] = {
+                            "url": url,
+                            "celex": version,
+                            "sha256": digest,
+                            "fetched_at": dt.datetime.now(dt.UTC).isoformat(timespec="seconds"),
+                        }
+                    rows.extend(eurlex.parse(data, doc, lang, digest, celex=version, kinds=kinds))
 
     MANIFEST.write_text(json.dumps(manifest, indent=1, sort_keys=True), encoding="utf-8")
     write_chunks(rows, CHUNKS)

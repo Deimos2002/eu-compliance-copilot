@@ -37,7 +37,7 @@ def test_article_and_recital_counts(chunks):
             distinct[(c["doc"], c["lang"], c["kind"])].add(c["article_ref"])
     for lang in ("en", "fr"):
         assert len(distinct[("gdpr", lang, "article")]) == 99
-        assert len(distinct[("aiact", lang, "article")]) == 113
+        assert len(distinct[("aiact", lang, "article")]) == 119  # 113 + Art. 4a, 60a, 75a-d (Regulation 2026/1744)
         assert len(distinct[("gdpr", lang, "recital")]) == 173
         assert len(distinct[("aiact", lang, "recital")]) == 180
 
@@ -179,7 +179,9 @@ def test_api_ask_and_health(index):
 def test_api_provision_returns_the_whole_article_in_order(index, chunks):
     client = TestClient(create_app(index=index, llm=_fake_from_sources()))
     body = client.get("/api/provision/aiact.en.art99.4").json()
-    assert body["ref"] == "AI Act Art. 99" and [p["paragraph"] for p in body["parts"]] == list(range(1, 12))
+    # Paragraph 6a was inserted by Regulation (EU) 2026/1744: it sorts right after 6.
+    assert body["ref"] == "AI Act Art. 99" and [p["paragraph"] for p in body["parts"]] == [1, 2, 3, 4, 5, 6, 6, *range(7, 12)]
+    assert body["parts"][6]["chunk_id"] == "aiact.en.art99.6a"
     # A long article without numbered paragraphs is stored as windows w1..w10: same order, same language.
     ids = [p["chunk_id"] for p in client.get("/api/provision/aiact.fr.art3.w2").json()["parts"]]
     assert ids == [f"aiact.fr.art3.w{i}" for i in range(1, len(ids) + 1)] and len(ids) >= 10

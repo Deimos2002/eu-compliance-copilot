@@ -125,6 +125,8 @@ Methodology and per-question grades are in [`eval/benchmarks/`](eval/benchmarks/
 |---|---|
 | Grounded answers | Answers cite only retrieved regulation text; each quotation is verified verbatim and linked to EUR-Lex |
 | Concise answers | A direct answer first, one short line per item, no article numbers in the prose; the verified quotations and their provisions appear in cards under the answer (24 of 25 correct, none incorrect) |
+| Current law | The AI Act is read from its latest consolidated version (now 27 July 2026, including Regulation (EU) 2026/1744, the Digital Omnibus on AI), found on each refresh; recitals come from the act as published. Every answer and `/api/health` name the version used |
+| Application dates | AI Act answers always get Art. 113 (as amended) and a note of what 2026/1744 moved. A code table of application dates (`copilot/dates.py`, quotes checked against the ingested text) checks every date an answer states: a wrong one turns `verified` into `partially_verified` and the correct dates are appended with their Art. 113 / 111 quotations |
 | Fines questions | Questions about fines or penalties get the fines articles whole (GDPR 83-84, AI Act 99-101), so the tier covering the article asked about is always in context (5 of 5 test cases) |
 | Conversations | Follow-up questions are rewritten into standalone questions; earlier turns are context, never a source |
 | Guardrails | Prompt injections, off-topic requests and noise are declined before retrieval; deterministic checks first, model classifier second |
@@ -171,6 +173,7 @@ flowchart LR
 | Retrieval | `copilot/retrieval.py`, `copilot/index.py` | BM25 and cosine search fused by reciprocal rank fusion; one chunk per provision (five of six slots reserved for articles), plus well-ranked sibling paragraphs and each article's opening paragraph. The two best-ranked articles are then given to the model whole, in reading order (`with_full_articles`): search on paragraphs, answer from articles. A question that mentions fines or penalties also gets the fines articles whole (GDPR 83-84, AI Act 99-101; `with_fines_articles`), so the tier covering the article asked about is in context |
 | Generation | `copilot/answer.py`, `copilot/llm.py` | The model sees numbered sources only and returns status, answer and quotations as JSON. The prompt asks for a one- or two-sentence direct answer, then one short line per item, under about 150 words, without dropping items |
 | Verification | `copilot/verify.py` | Each quotation must come from a retrieved source and match it verbatim (whitespace, typographic quotes, hyphen variants and case normalised; ordered elisions allowed). The displayed quotation is rebuilt from the official text |
+| Date check | `copilot/dates.py` | Each AI Act date in the answer must match the application-date table for the topic of its sentence (high-risk Annex III / Annex I, AI literacy, prohibitions, GPAI, transparency, penalties). A mismatch downgrades the status, lists the conflict in `date_issues` and appends the table's dates. A leading "Yes." / "No." is removed when the question is not a yes/no question |
 | Formatting | `copilot/answer.py` | Bracketed references such as "(Art. 22(2)(a))" are removed from the prose (`without_bracket_refs`): the provisions are shown in the cards with each verified quotation. An answer that is only an introduction ending on a colon gets the verified quotations appended as its list (`with_quoted_list`). A refused answer carries no quotations |
 | Plain language (rewrite off) | `copilot/plain.py` | Rewrite the verified answer for non-experts with quotations and legal references swapped for placeholders the model cannot edit; reject the rewrite if a placeholder is missing or duplicated, or a new quotation, reference or figure appears; re-run the verifier; otherwise keep the original. Word guard replies from escaped, untrusted user text, with the fixed message as fallback |
 | Status | `copilot/answer.py` | `verified`, `partially_verified`, `unverified`, `refused`, `off_topic`, `clarify`, `unavailable` |
@@ -340,9 +343,15 @@ Response (abridged):
   "redactions": [],
   "model": "gpt-5-mini-2025-08-07",
   "usage": {"input_tokens": 1381, "output_tokens": 161},
+  "law": [{"doc": "aiact", "name": "AI Act", "celex": "02024R1689-20260727", "as_of": "2026-07-27", "url": "https://eur-lex.europa.eu/legal-content/EN/TXT/?uri=CELEX:02024R1689-20260727"}],
+  "date_issues": [],
   "request_id": "3f9c2a1b"
 }
 ```
+
+`law` names the text each regulation was answered from: `as_of` is the date of the consolidated version for an
+amended act, `null` for an act read as published. `date_issues` lists AI Act dates in the answer that disagree
+with `copilot/dates.py` (the status is then `partially_verified`).
 
 ## Deployment
 
@@ -369,7 +378,9 @@ flowchart TB
 ```
 
 The same image runs the API and a weekly refresh job, which re-downloads the regulations, detects changes and
-re-embeds only the chunks that changed. The API scales to zero when idle and loads its index at start-up. It
+re-embeds only the chunks that changed. For the AI Act it first asks the Publications Office (SPARQL) for the
+latest consolidated version, so a new amendment is picked up once it is consolidated; if the lookup fails it
+keeps the last known version. The GDPR is still read as published. The API scales to zero when idle and loads its index at start-up. It
 runs as a single replica on purpose, because the rate limiter, budget counter and response cache live in one
 process (see the note in `main.bicep`). The infrastructure is defined in [`infra/main.bicep`](infra/main.bicep),
 and secrets are Container Apps secrets that never enter the image.
@@ -543,6 +554,9 @@ tests/             test suite
   quotation.
 - The evaluation labels come from models; no lawyer has reviewed them yet.
 - The corpus covers the GDPR and the AI Act only.
+- The date check recognises topics by keywords per sentence; a date stated for a topic it does not recognise is
+  not checked, and an answer that states no date at all is not flagged. When a new amendment moves a date,
+  `copilot/dates.py` must be updated by hand (its test fails if a quote no longer matches the ingested text).
 
 ### Roadmap
 

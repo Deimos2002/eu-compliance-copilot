@@ -26,6 +26,7 @@ COLUMNS = [
     ("header", "VARCHAR"),
     ("text", "VARCHAR"),
     ("source_sha256", "VARCHAR"),
+    ("source_celex", "VARCHAR"),  # the text a chunk was read from, e.g. a consolidated version "02024R1689-20260727"
 ]
 EMB_KEY_COLUMNS = ["chunk_id", "lang", "text_sha", "model"]
 
