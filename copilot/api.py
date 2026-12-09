@@ -17,6 +17,7 @@ from typing import Literal
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import HTMLResponse
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from copilot import ratelimit, telemetry
@@ -171,6 +172,19 @@ def create_app(index: BM25Index | None = None, llm=None, limiter: ratelimit.Rate
             "disclosure": DISCLOSURE,
         }
 
+    @app.get("/api/provision/{chunk_id}")
+    def provision(chunk_id: str) -> dict:
+        """The whole article, recital or annex a passage belongs to, so a quotation can be read in its context."""
+        by_id = get_index().by_id
+        if chunk_id not in by_id:
+            raise HTTPException(404, "unknown passage")
+        hit = by_id[chunk_id]
+        parts = [c for c in by_id.values() if (c["article_ref"], c["lang"]) == (hit["article_ref"], hit["lang"])]
+        # Numeric order: as text, paragraph 10 and window w10 would come before 2.
+        parts.sort(key=lambda c: (c["paragraph"] or 0, int(c["chunk_id"].rpartition(".w")[2]) if ".w" in c["chunk_id"] else 0))
+        return {"ref": hit["article_ref"], "kind": hit["kind"], "lang": hit["lang"], "title": hit["title"],
+                "parts": [{k: c[k] for k in ("chunk_id", "paragraph", "text")} for c in parts]}
+
     @app.post("/api/ask")
     def ask(body: AskIn, request: Request) -> dict:
         wait = limiter.check(ratelimit.client_key(request.headers.get("x-forwarded-for"),
@@ -191,6 +205,7 @@ def create_app(index: BM25Index | None = None, llm=None, limiter: ratelimit.Rate
                  ",".join(res.redactions) or "-")
         return res.to_dict() | {"request_id": rid}
 
+    app.mount("/fonts", StaticFiles(directory=STATIC / "fonts"))
     return app
 
 
