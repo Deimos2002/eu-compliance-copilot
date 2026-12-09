@@ -20,7 +20,7 @@ QUESTION = "How quickly must a personal data breach be notified?"
 
 @pytest.fixture
 def index():
-    return BM25Index([{"chunk_id": "gdpr.en.art33.1", "ref": "GDPR Art. 33(1)", "lang": "en",
+    return BM25Index([{"chunk_id": "gdpr.en.art33.1", "ref": "GDPR Art. 33(1)", "lang": "en", "doc": "gdpr", "kind": "article",
                        "header": "Article 33 Notification of a personal data breach", "text": ART33}])
 
 

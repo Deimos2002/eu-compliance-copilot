@@ -4,14 +4,22 @@ from collections import Counter, defaultdict
 import pytest
 from fastapi.testclient import TestClient
 
-from copilot.answer import answer_question, answer_text, article_refs, closed_book, parse_json, with_quoted_list
+from copilot.answer import (
+    answer_question,
+    answer_text,
+    article_refs,
+    closed_book,
+    grounding_issue,
+    parse_json,
+    with_quoted_list,
+)
 from copilot.api import create_app
 from copilot.config import CHUNKS
 from copilot.evals import dataset
 from copilot.ingest.eurlex import split_long
 from copilot.lakehouse import read_chunks
 from copilot.llm import FakeLLM
-from copilot.retrieval import BM25Index, detect_lang
+from copilot.retrieval import BM25Index, detect_lang, expand_query
 from copilot.verify import check_citation, normalize
 
 pytestmark = pytest.mark.skipif(not CHUNKS.exists(), reason="run `python -m copilot.ingest` first")
@@ -93,6 +101,27 @@ def test_bm25_finds_breach_notification(index):
     assert "GDPR Art. 33" in refs
 
 
+@pytest.mark.parametrize("question, lang", [
+    # Without the breach vocabulary, Art. 33 ranked 29th behind AI Act Art. 71 ("EU database") and GDPR Recital 23.
+    ("A hacker stole our customer database with names and email addresses yesterday. What do we have to do under "
+     "the GDPR?", "en"),
+    ("Un pirate informatique a volé notre base clients avec noms et adresses e-mail hier. Que devons-nous faire "
+     "selon le RGPD ?", "fr"),
+])
+def test_incident_wording_reaches_breach_articles(chunks, question, lang):
+    from copilot.index import build_index
+
+    refs = [h.chunk.get("article_ref") for h in build_index("bm25_div", chunks=chunks).search(question, lang, 6)]
+    assert {"GDPR Art. 33", "GDPR Art. 34"} <= set(refs[:3])
+
+
+def test_expand_query_only_for_incidents():
+    assert expand_query("Our CRM was hacked", "en").endswith("personal data breach notification supervisory "
+                                                           "authority communication data subject")
+    assert expand_query("When is a DPO required?", "en") == "When is a DPO required?"
+    assert expand_query("Fuite de données clients", "fr").endswith("personne concernée")
+
+
 # ---------------------------------------------------------------- verifier
 
 
@@ -148,6 +177,43 @@ def test_answer_with_only_fabricated_quote_is_downgraded(index):
     assert res.status == "unverified"
     assert res.answer.startswith("I could not verify")
     assert res.rejected[0]["reason"] == "quote_not_in_source"
+
+
+_RCT23 = {"chunk_id": "gdpr.en.rct23", "doc": "gdpr", "kind": "recital", "lang": "en", "ref": "GDPR Recital 23",
+          "header": "GDPR — Recital 23", "text": "In order to ensure that natural persons are not deprived of the "
+          "protection to which they are entitled under this Regulation, the processing of personal data"}
+_AIA71 = {"chunk_id": "aiact.en.art71.1", "doc": "aiact", "kind": "article", "lang": "en", "ref": "AI Act Art. 71(1)",
+          "header": "AI Act — Article 71: EU database", "text": "The Commission shall, in collaboration with the "
+          "Member States, set up and maintain an EU database containing information"}
+_ART33 = {"chunk_id": "gdpr.en.art33.1", "doc": "gdpr", "kind": "article", "lang": "en", "ref": "GDPR Art. 33(1)",
+          "header": "GDPR — Article 33: Notification of a personal data breach", "text": "In the case of a personal "
+          "data breach, the controller shall without undue delay notify the personal data breach to the supervisory "
+          "authority"}
+BREACH_Q = "A hacker stole our customer database yesterday. What do we have to do under the GDPR?"
+
+
+@pytest.mark.parametrize("question, cited, issue", [
+    (BREACH_Q, [_RCT23, _AIA71], "recitals_only"),  # gpt-5-mini, 2026-12-09, keyword retrieval
+    (BREACH_Q, [_AIA71], "other_regulation"),
+    (BREACH_Q, [_RCT23, _ART33], None),
+    ("Que faut-il faire selon le RGPD après une fuite ?", [_AIA71], "other_regulation"),
+    ("Which AI systems must be registered under the AI Act?", [_AIA71], None),
+    ("Quels systèmes enregistrer selon le règlement sur l'IA ?", [_RCT23], "other_regulation"),
+    ("What must we do after a data breach?", [_AIA71], None),  # no regulation named: either one's articles count
+    ("What must we do after a data breach?", [_RCT23], "recitals_only"),
+])
+def test_grounding_issue(question, cited, issue):
+    assert grounding_issue(question, cited) == issue
+
+
+def test_verbatim_quotes_from_unrelated_provisions_are_not_verified():
+    index = BM25Index([_RCT23, _AIA71])
+    quotes = {"S1": _RCT23["text"][:80], "S2": _AIA71["text"][:80]}
+    llm = FakeLLM(lambda m: json.dumps({"status": "answered", "answer": "Notify the authority within 72 hours.",
+                                        "citations": [{"source": s, "quote": q} for s, q in quotes.items()]}))
+    res = answer_question(BREACH_Q, index=index, llm=llm, lang="en", full_articles=False, expand_opening=False)
+    assert len(res.citations) == 2 and not res.rejected
+    assert res.status == "partially_verified" and res.grounding_issue == "recitals_only"
 
 
 def test_answer_refusal_passes_through(index):

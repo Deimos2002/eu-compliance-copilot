@@ -14,7 +14,7 @@ from copilot.guard import assess, has_domain_terms
 from copilot.ingest.eurlex import law_versions
 from copilot.llm import LLM, PAID, LLMError
 from copilot.pii import redact
-from copilot.retrieval import BM25Index, Hit, detect_lang
+from copilot.retrieval import BM25Index, Hit, detect_lang, fold
 from copilot.verify import check_citations
 
 DISCLOSURE = {
@@ -180,6 +180,7 @@ class AnswerResult:
     rewrite: str | None = None  # plain-language layer: "applied", "generated", or the reason it fell back
     law: list[dict] = field(default_factory=list)  # text of each regulation the sources come from (consolidated as of)
     date_issues: list[dict] = field(default_factory=list)  # AI Act dates in the answer that disagree with copilot.dates
+    grounding_issue: str | None = None  # verbatim quotes that cannot carry the answer: see grounding_issue()
 
     def to_dict(self) -> dict:
         return asdict(self)
@@ -576,7 +577,8 @@ def _answer_question(question: str, *, index, llm: LLM, lang: str | None, k: int
     elif not res.citations:
         res.status, res.answer = "unverified", UNVERIFIED[lang]
     else:
-        res.status = "partially_verified" if res.rejected else "verified"
+        res.grounding_issue = grounding_issue(standalone, [labels[c["label"]] for c in res.citations])
+        res.status = "partially_verified" if res.rejected or res.grounding_issue else "verified"
         res.answer = without_bracket_refs(with_quoted_list(answer, res.citations))
         if plain.enabled():
             text, res.rewrite, usage = plain.rewrite(question, res.answer, [c["quote"] for c in res.citations], lang, llm)
@@ -591,6 +593,33 @@ def _answer_question(question: str, *, index, llm: LLM, lang: str | None, k: int
         if ai_act:
             check_dates(res, labels)
     return res
+
+
+# Matched on folded text (no accents, lower case).
+_NAMES = {
+    "gdpr": re.compile(r"\b(?:gdpr|rgpd|general data protection regulation|reglement general sur la protection des "
+                       r"donnees|2016/679)\b"),
+    "aiact": re.compile(r"\b(?:ai act|artificial intelligence act|ai regulation|reglement (?:europeen )?(?:sur "
+                        r"l['’] ?)?(?:ia|intelligence artificielle)|2024/1689)\b"),
+}
+
+
+def named_docs(question: str) -> set[str]:
+    """The regulations a question names ("under the GDPR" -> {"gdpr"}); empty when it names none."""
+    folded = fold(question)
+    return {doc for doc, rx in _NAMES.items() if rx.search(folded)}
+
+
+def grounding_issue(question: str, cited: list[dict]) -> str | None:
+    """The verifier proves a quote is verbatim, not that its provision is about the question. A breach question
+    answered from memory cited GDPR Recital 23 and AI Act Art. 71(1) ("EU database"), every quote verbatim.
+    An answer needs at least one quote from binding text (an article or annex) of the regulation the question
+    names, or of either regulation when it names none. Otherwise say why: "other_regulation" when no quote comes
+    from the named regulation, "recitals_only" when they are all recitals of it. ``cited``: the cited chunks."""
+    docs = named_docs(question) or set(_NAMES)
+    if any(c.get("doc") in docs and c.get("kind") != "recital" for c in cited):
+        return None
+    return "recitals_only" if any(c.get("doc") in docs for c in cited) else "other_regulation"
 
 
 def check_dates(res: AnswerResult, labels: dict[str, dict]) -> None:
