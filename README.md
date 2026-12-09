@@ -146,7 +146,7 @@ flowchart LR
     subgraph Offline["Ingestion (weekly job)"]
         EU["EU Publications Office<br/>(Cellar API)"] --> P["Parse XHTML<br/>articles, paragraphs,<br/>recitals, annexes"]
         P --> C[("chunks.parquet<br/>2,818 chunks, FR+EN")]
-        C --> E["Embed changed chunks<br/>(mistral-embed)"] --> V[("embeddings.parquet")]
+        C --> E["Embed changed chunks<br/>(Azure text-embedding-3-small)"] --> V[("embeddings.parquet")]
     end
     subgraph Online["Request path"]
         Q["Question + history"] --> R["PII redaction"] --> G{"Input guard<br/>injection patterns,<br/>vocabulary, classifier"}
@@ -243,7 +243,7 @@ Where a choice was not measured on its own, that is stated.
 | Language and API | Python 3.12, FastAPI, Uvicorn, Pydantic |
 | Retrieval | BM25 (own implementation), DuckDB vector search, reciprocal rank fusion |
 | Data | Parquet via DuckDB, SHA-256 change detection |
-| Models | `gpt-5-mini` on Azure OpenAI, EU data zone (answers), Mistral `ministral-8b` (fallback), `mistral-embed` (embeddings), Groq `gpt-oss-120b` (evaluation judge) |
+| Models | `gpt-5-mini` on Azure OpenAI, EU data zone (answers), Mistral `ministral-8b` (fallback), `text-embedding-3-small` on Azure OpenAI at 1024 dimensions (embeddings; `EMBED_PROVIDER`/`EMBED_MODEL` switch back to `mistral-embed`), Groq `gpt-oss-120b` (evaluation judge) |
 | Infrastructure | Azure Container Apps and Jobs, Azure Files, Log Analytics, Application Insights, Bicep |
 | Delivery | GitHub Actions, GitHub Container Registry, Docker |
 | Quality | pytest (+ coverage), ruff, mypy, gitleaks, retrieval regression gate |

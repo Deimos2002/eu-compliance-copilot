@@ -64,6 +64,13 @@ class LLMError(RuntimeError):
     pass
 
 
+def azure_base_url() -> str:
+    endpoint = os.environ.get("AZURE_OPENAI_ENDPOINT", "").rstrip("/")
+    if not endpoint:
+        raise LLMError("AZURE_OPENAI_ENDPOINT is not set (add it to .env)")
+    return f"{endpoint}/openai/v1"
+
+
 class OpenAICompatLLM:
     def __init__(self, provider: str, model: str, *, timeout: float = 90, max_retries: int = 6, use_cache: bool = True,
                  max_backoff_s: float = 60):
@@ -75,10 +82,7 @@ class OpenAICompatLLM:
         self.provider, self.model = provider, model
         self.base_url, key_var = PROVIDERS[provider]
         if provider == "azure":
-            endpoint = os.environ.get("AZURE_OPENAI_ENDPOINT", "").rstrip("/")
-            if not endpoint:
-                raise LLMError("AZURE_OPENAI_ENDPOINT is not set (add it to .env)")
-            self.base_url = f"{endpoint}/openai/v1"
+            self.base_url = azure_base_url()
         self._key = os.environ.get(key_var, "") if key_var else ""
         if key_var and not self._key:
             raise LLMError(f"{key_var} is not set (add it to .env)")
