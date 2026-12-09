@@ -130,7 +130,7 @@ Methodology and per-question grades are in [`eval/benchmarks/`](eval/benchmarks/
 | Right provision, not only right words | A verbatim quote can still come from the wrong place: an answer whose quotations include no article or annex of the regulation the question names (all recitals, or only the other regulation) is `partially_verified`, with `grounding_issue` saying why. Incident wording ("a hacker stole our database") gets the breach articles' vocabulary added to keyword search, so GDPR Art. 33/34 rank first instead of 29th |
 | Fines questions | Questions about fines or penalties get the fines articles whole (GDPR 83-84, AI Act 99-101), so the tier covering the article asked about is always in context (5 of 5 test cases) |
 | Conversations | Follow-up questions are rewritten into standalone questions; earlier turns are context, never a source |
-| Guardrails | Prompt injections, off-topic requests and noise are declined before retrieval; deterministic checks first, model classifier second |
+| Guardrails | Prompt injections, off-topic requests and noise are declined before retrieval; deterministic checks first, model classifier second. Questions about the assistant itself ("What can you do?", "Qui es-tu ?") get a fixed answer saying what it covers, how answers are checked and its limits (status `about`) |
 | Worded refusals | `COPILOT_PLAIN_REPLIES=1` (on in production): declines and refusals are worded in context by the model, from escaped user text, with the fixed text as fallback; a refusal never shows quotations |
 | Plain-language rewrite (off) | `COPILOT_PLAIN_LANGUAGE=1`: a second call rewrites verified answers in plain words with quotations and references protected; measured, and left off because it produced one incorrect answer |
 | Resilience | Fallback model on quota, budget or provider failure; verbatim extracts if every model is unavailable |
@@ -177,7 +177,7 @@ flowchart LR
 | Date check | `copilot/dates.py` | Each AI Act date in the answer must match the application-date table for the topic of its sentence (high-risk Annex III / Annex I, AI literacy, prohibitions, GPAI, transparency, penalties). A mismatch downgrades the status, lists the conflict in `date_issues` and appends the table's dates. A leading "Yes." / "No." is removed when the question is not a yes/no question |
 | Formatting | `copilot/answer.py` | Bracketed references such as "(Art. 22(2)(a))" are removed from the prose (`without_bracket_refs`): the provisions are shown in the cards with each verified quotation. An answer that is only an introduction ending on a colon gets the verified quotations appended as its list (`with_quoted_list`). A refused answer carries no quotations |
 | Plain language (rewrite off) | `copilot/plain.py` | Rewrite the verified answer for non-experts with quotations and legal references swapped for placeholders the model cannot edit; reject the rewrite if a placeholder is missing or duplicated, or a new quotation, reference or figure appears; re-run the verifier; otherwise keep the original. Word guard replies from escaped, untrusted user text, with the fixed message as fallback |
-| Status | `copilot/answer.py` | `verified`, `partially_verified`, `unverified`, `refused`, `off_topic`, `clarify`, `unavailable` |
+| Status | `copilot/answer.py` | `verified`, `partially_verified`, `unverified`, `refused`, `off_topic`, `clarify`, `about`, `unavailable` |
 
 ### Design decisions and what each one buys
 

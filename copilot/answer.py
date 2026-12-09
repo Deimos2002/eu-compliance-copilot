@@ -131,6 +131,28 @@ legal question.
 Return only JSON: {"relevant": true|false, "question": "..."}"""
 
 GUARD_MSG = {
+    "about": {
+        "fr": "J'aide à comprendre deux règlements européens, le **RGPD** et le **règlement sur l'IA**, à partir de leurs "
+              "textes officiels publiés sur EUR-Lex.\n\n"
+              "- **Ce que je fais** : je réponds à vos questions sur les obligations, les droits, les délais, les "
+              "sanctions et les dates d'application, en français ou en anglais.\n"
+              "- **Comment** : chaque réponse cite mot pour mot les articles sur lesquels elle s'appuie. Chaque "
+              "citation est vérifiée dans le texte officiel avant d'être affichée, et vous pouvez ouvrir l'article "
+              "complet depuis la réponse.\n"
+              "- **Mes limites** : je ne donne pas d'avis juridique et je ne traite ni les autres lois, ni le droit "
+              "national.\n\n"
+              "Essayez par exemple : « Dans quel délai faut-il notifier une violation de données ? » ou « Un chatbot "
+              "doit-il indiquer qu'il est une IA ? »",
+        "en": "I help you understand two EU regulations, the **GDPR** and the **AI Act**, from their official texts on "
+              "EUR-Lex.\n\n"
+              "- **What I do**: I answer questions about obligations, rights, deadlines, fines and application dates, "
+              "in English or French.\n"
+              "- **How**: every answer quotes the articles it relies on, word for word. Each quotation is checked "
+              "against the official text before you see it, and you can open the full article from the answer.\n"
+              "- **Limits**: I do not give legal advice, and I do not cover other laws or national rules.\n\n"
+              "Try for example: \"How quickly must a data breach be notified?\" or \"Must a chatbot tell users that it "
+              "is an AI?\"",
+    },
     "off_topic": {
         "fr": "Je suis un assistant spécialisé : je réponds uniquement aux questions sur le RGPD et le règlement européen "
               "sur l'IA, à partir des textes officiels. Cette demande sort de ce périmètre. Essayez par exemple : "
@@ -484,7 +506,7 @@ def _answer_question(question: str, *, index, llm: LLM, lang: str | None, k: int
     def decline(kind: str) -> AnswerResult:
         # An injection is shown as off_topic (same UI and metrics); only the wording says what was detected.
         res.status, res.answer = ("off_topic" if kind == "injection" else kind), GUARD_MSG[kind][lang]
-        if plain.enabled("COPILOT_PLAIN_REPLIES"):
+        if kind != "about" and plain.enabled("COPILOT_PLAIN_REPLIES"):  # "about" is fixed text, never generated
             text = plain.reply(kind, question, lang, helper)
             res.answer, res.rewrite = (text, "generated") if text else (res.answer, "fallback:reply")
         return res

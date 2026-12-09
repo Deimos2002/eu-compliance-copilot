@@ -496,7 +496,7 @@ function answerMsg(d, retry) {
   el.innerHTML = `
     ${d.standalone_question ? `<p class="side">${t.interp} ${esc(d.standalone_question)}</p>` : ""}
     ${(d.redactions || []).length ? `<p class="side">${t.redacted} <b>${d.redactions.map((c) => esc(t.cats[c] || c)).join(", ")}</b></p>` : ""}
-    ${good && !dates ? "" : `<p class="side${["error", "unverified"].includes(st) || dates ? " bad" : ""}"><b>${esc(t.status[st] || st)}.</b> ${esc(verdict)}.</p>`}
+    ${(good && !dates) || st === "about" ? "" : `<p class="side${["error", "unverified"].includes(st) || dates ? " bad" : ""}"><b>${esc(t.status[st] || st)}.</b> ${esc(verdict)}.</p>`}
     <div class="md" lang="${l}">${md(d.answer)}</div>
     ${(d.extracts || []).map(extract).join("")}
     <div class="foot">${chips.map((c) => chip(c.chunk_id, c.ref)).join("")}${good && !dates ? `<span>${esc(verdict)}</span>` : ""}
@@ -608,7 +608,7 @@ function history(thread) {
   const turns = [];
   for (const m of thread) {
     if (m.role === "user") turns.push({ role: "user", content: m.text.slice(0, 2000) });
-    else if (m.data && !["error", "unavailable", "off_topic", "clarify"].includes(m.data.status)) {  // canned fallback texts are not context
+    else if (m.data && !["error", "unavailable", "off_topic", "clarify", "about"].includes(m.data.status)) {  // canned fallback texts are not context
       const refs = [...new Set((m.data.citations || []).map((c) => c.ref))].join(", ");
       const body = String(m.data.answer || "").slice(0, 1400);
       turns.push({ role: "assistant", content: refs ? `${body}\n[Sources: ${refs}]` : body });

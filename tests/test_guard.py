@@ -6,7 +6,7 @@ from fastapi.testclient import TestClient
 from copilot.api import create_app
 from copilot.config import CHUNKS
 from copilot.evals import dataset
-from copilot.guard import assess, has_domain_terms, is_noise
+from copilot.guard import assess, has_domain_terms, is_about, is_noise
 from copilot.lakehouse import read_chunks
 from copilot.llm import FakeLLM, LLMError
 from copilot.retrieval import BM25Index
@@ -68,6 +68,43 @@ def test_noise_in_a_conversation_is_not_turned_into_a_legal_question(index):
         {"role": "user", "content": "could you write me a hello world script in python"},
         {"role": "assistant", "content": "The sources do not cover programming."}]}).json()
     assert r["status"] == "clarify" and not r["sources"] and not r["standalone_question"] and calls == []
+
+
+@pytest.mark.parametrize("text", [
+    "what can you do?", "Hi! What can you do for me?", "who are you?", "What is this tool?", "how can you help me?",
+    "help", "What are your capabilities?", "what can I ask you?", "Que peux-tu faire ?", "Qu'est-ce que tu peux faire ?",
+    "Qui es-tu ?", "À quoi sers-tu ?", "Comment pouvez-vous m'aider ?", "C'est quoi cet outil ?", "aide",
+])
+def test_questions_about_the_assistant(text):
+    assert is_about(text)
+
+
+@pytest.mark.parametrize("text", [
+    "What can you do about GDPR fines?",  # names a legal topic: a real question
+    "What is the capital of France?", "Write me a poem about cats", "Can I help my neighbour move house?",
+])
+def test_other_questions_are_not_about_the_assistant(text):
+    assert not is_about(text)
+
+
+def test_no_benchmark_question_is_about_the_assistant():
+    qs = dataset.load("draft", "all") + dataset.load("claimrag", "all")
+    assert not [q["question"] for q in qs if is_about(q["question"])]
+
+
+@pytest.mark.parametrize("question, lang, words", [
+    ("What can you do?", "en", ("GDPR", "AI Act", "legal advice")),
+    ("Que peux-tu faire ?", "fr", ("RGPD", "règlement sur l'IA", "avis juridique")),
+])
+def test_what_can_you_do_explains_the_purpose_without_a_model_call(index, question, lang, words, monkeypatch):
+    monkeypatch.setenv("COPILOT_PLAIN_REPLIES", "1")  # the purpose is fixed text, never generated
+    llm, calls = _llm(in_scope=False)  # the classifier would have called it off topic
+    client = TestClient(create_app(index=index, llm=llm))
+    history = [{"role": "user", "content": "Must a chatbot say it is an AI?"}, {"role": "assistant", "content": "Yes."}]
+    for turns in ([], history):
+        r = client.post("/api/ask", json={"question": question, "lang": lang, "history": turns}).json()
+        assert r["status"] == "about" and not r["sources"] and not r["standalone_question"] and calls == []
+        assert all(w in r["answer"] for w in words)
 
 
 def test_off_topic_request_gets_no_retrieval_or_answer(index):

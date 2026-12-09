@@ -98,9 +98,30 @@ def is_noise(text: str) -> bool:
     return len(words) == 1 and not has_domain_terms(text)
 
 
+# Questions about the assistant itself ("what can you do?", "qui es-tu ?"), matched on the message's words joined
+# by single spaces. The classifier called them off topic; they deserve an answer saying what it is for.
+_ABOUT = re.compile(
+    r"\b(?:what (?:can|do|could) you (?:do|help with|answer)|what are you(?: for| able to do)?|who are you"
+    r"|what is this(?: app| tool| site| assistant| chatbot)?|what s this|how (?:can|could|do) you help"
+    r"|how do(?:es)? (?:you|this|it) work|what is your (?:purpose|role|job|scope|goal)|what are your (?:capabilities|limits)"
+    r"|what (?:can|should) i ask|what (?:questions|topics) (?:can|do) you|what do you (?:know|cover)|^(?:help|help me|help please|aide|aide moi|a l aide)$"
+    r"|que (?:peux|pouvez|sais|savez) (?:tu|vous) faire|qu est ce que (?:tu peux|vous pouvez|tu sais|vous savez) faire"
+    r"|qui es tu|qui etes vous|a quoi (?:sers tu|servez vous|sert (?:ce|cet|cette) \w+)|tu sers a quoi"
+    r"|comment (?:peux|pouvez) (?:tu|vous) m aider|comment (?:ca|cela) marche|c est quoi (?:ce|cet|cette) \w+"
+    r"|que (?:puis|peut) (?:je|on) (?:te|vous) demander)\b"
+)
+
+
+def is_about(text: str) -> bool:
+    """A short message asking what the assistant is or can do. A message that also names a legal topic ("what can
+    you do about GDPR fines?") is a real question and goes to retrieval."""
+    words = _words(text)
+    return 0 < len(words) <= 12 and bool(_ABOUT.search(" ".join(words))) and not has_domain_terms(text)
+
+
 @dataclass
 class Verdict:
-    kind: str                      # "ok" | "clarify" | "off_topic" | "injection"
+    kind: str                      # "ok" | "about" | "clarify" | "off_topic" | "injection"
     reason: str = ""
     checked_by_model: bool = False
 
@@ -123,6 +144,8 @@ def assess(question: str, *, history: list[dict], llm: LLM) -> Verdict:
     vocabulary checks are left to the condensation step, which also judges relevance."""
     if is_injection(question):
         return Verdict("injection", "pattern")
+    if is_about(question):
+        return Verdict("about", "pattern")
     if is_noise(question):
         return Verdict("clarify", "noise")
     if has_domain_terms(question):

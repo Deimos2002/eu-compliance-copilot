@@ -8,14 +8,15 @@ UNVERIFIED = "unverified"                  # no valid citation: the canned "coul
 REFUSED = "refused"                        # the model reported insufficient sources
 OFF_TOPIC = "off_topic"                    # declined by the guard
 CLARIFY = "clarify"                        # declined by the guard
+ABOUT = "about"                            # the guard's fixed answer to "what can you do?"
 UNAVAILABLE = "unavailable"                # provider down: extractive fallback, no model answer
 ERROR = "error"
 ANSWERED = "answered"                      # baselines: free-text answer, no citation check
 
-RAG = (VERIFIED, PARTIALLY_VERIFIED, UNVERIFIED, REFUSED, OFF_TOPIC, CLARIFY, UNAVAILABLE, ERROR)
+RAG = (VERIFIED, PARTIALLY_VERIFIED, UNVERIFIED, REFUSED, OFF_TOPIC, CLARIFY, ABOUT, UNAVAILABLE, ERROR)
 
 _FAILED = frozenset({ERROR, UNAVAILABLE})
-_DECLINED = frozenset({REFUSED, UNVERIFIED, OFF_TOPIC, CLARIFY})
+_DECLINED = frozenset({REFUSED, UNVERIFIED, OFF_TOPIC, CLARIFY, ABOUT})
 _ANSWERED = frozenset({VERIFIED, PARTIALLY_VERIFIED, ANSWERED})
 
 
