@@ -27,7 +27,7 @@ langfuse = ["langfuse>=3,<4"]
 include = ["copilot*"]
 
 [tool.setuptools.package-data]
-copilot = ["static/*.html"]
+copilot = ["static/*.html", "static/fonts/*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

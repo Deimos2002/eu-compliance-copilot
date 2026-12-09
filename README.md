@@ -134,7 +134,7 @@ Methodology and per-question grades are in [`eval/benchmarks/`](eval/benchmarks/
 | Cost control | Per-client rate limit; paid models share a persistent daily token cap; responses are cached; reasoning effort is minimised |
 | Privacy | Personal data is redacted from questions before retrieval, model calls, caching and logging |
 | Observability | OpenTelemetry traces (model, tokens, latency, citation counts) to Application Insights, without question text |
-| Web client | Bilingual, light/dark/auto theme, responsive; each answer opens with its verification verdict and lists the cited provisions with their quotations; progress steps while waiting, follow-up shortcuts, retry on failure; conversation history per tab; no third-party fonts, scripts or trackers |
+| Web client | Bilingual, light/dark/auto theme, responsive; a chat where each cited provision opens beside the conversation, as the whole official article with the quoted words highlighted; passages read and rejected quotations listed per answer; follow-up shortcuts, retry on failure; conversation history per tab; no third-party fonts, scripts or trackers |
 
 ## Architecture
 
@@ -153,7 +153,7 @@ flowchart LR
         S --> X["Context expansion<br/>two best articles whole;<br/>fines articles on fines questions"]
         X --> L["Answer model<br/>JSON: short answer + quotations"]
         L --> VF["Citation verifier<br/>(deterministic)"]
-        VF --> F["Formatting<br/>bracketed references removed;<br/>quotations go to cards"]
+        VF --> F["Formatting<br/>bracketed references removed;<br/>quotations shown in the article"]
         F --> A["Verified / partially verified /<br/>unverified answer"]
         L -- "refused" --> RF["Refusal<br/>(no quotations shown)"]
     end
@@ -316,6 +316,7 @@ messages stay fixed on purpose: generating them would spend the budget they prot
 |---|---|---|
 | `GET` | `/` | Web client |
 | `GET` | `/api/health` | Liveness, readiness, active provider and model, AI disclosure text |
+| `GET` | `/api/provision/{chunk_id}` | The whole article, recital or annex a passage belongs to |
 | `POST` | `/api/ask` | Answer a question |
 
 ```bash

@@ -176,6 +176,17 @@ def test_api_ask_and_health(index):
     assert client.post("/api/ask", json={"question": "x"}).status_code == 422
 
 
+def test_api_provision_returns_the_whole_article_in_order(index, chunks):
+    client = TestClient(create_app(index=index, llm=_fake_from_sources()))
+    body = client.get("/api/provision/aiact.en.art99.4").json()
+    assert body["ref"] == "AI Act Art. 99" and [p["paragraph"] for p in body["parts"]] == list(range(1, 12))
+    # A long article without numbered paragraphs is stored as windows w1..w10: same order, same language.
+    ids = [p["chunk_id"] for p in client.get("/api/provision/aiact.fr.art3.w2").json()["parts"]]
+    assert ids == [f"aiact.fr.art3.w{i}" for i in range(1, len(ids) + 1)] and len(ids) >= 10
+    assert client.get("/api/provision/nope").status_code == 404
+    assert client.get("/fonts/source-serif-4.woff2").status_code == 200
+
+
 def test_answer_text_keeps_content_outside_the_schema():
     # Real failure (AI Act Art. 5 test question): the list announced by "the following practices:" came back
     # in an extra key and was dropped, leaving an answer that ended on a colon.

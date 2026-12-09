@@ -3,428 +3,237 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
-<meta name="theme-color" content="#f6f4ee" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#171614" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#121212" media="(prefers-color-scheme: dark)">
 <meta name="apple-mobile-web-app-title" content="Copilot">
 <meta name="format-detection" content="telephone=no">
 <meta name="description" content="Questions on the GDPR and the EU AI Act, answered from the official texts with quotations checked word for word.">
 <title>Compliance Copilot</title>
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%231d3a6b'/%3E%3Ctext x='16' y='23' text-anchor='middle' font-family='Georgia,serif' font-size='21' font-weight='700' fill='white'%3E%C2%A7%3C/text%3E%3C/svg%3E">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%23111'/%3E%3Cpath d='M7 10h18M7 22h11' stroke='white' stroke-width='3'/%3E%3Cpath d='M7 16h18' stroke='%23ffe94a' stroke-width='5'/%3E%3C/svg%3E">
 <!-- No external fonts, scripts or trackers: a GDPR tool should not send visitors' IP addresses to third parties. -->
+<link rel="preload" href="/fonts/schibsted-grotesk.woff2" as="font" type="font/woff2" crossorigin>
 <style>
+  @font-face { font-family: "Schibsted Grotesk"; src: url(/fonts/schibsted-grotesk.woff2) format("woff2"); font-weight: 400 900; font-display: swap; }
+  @font-face { font-family: "Source Serif 4"; src: url(/fonts/source-serif-4.woff2) format("woff2"); font-weight: 200 900; font-display: swap; }
   :root {
     color-scheme: light dark;
-    --paper: #f6f4ee; --paper-2: #eeebe2; --surface: #fffdf9; --line: #e3ded2; --line-2: #d3ccbc;
-    --ink: #1f1d19; --ink-2: #47433b; --muted: #777164;
-    --accent: #1d3a6b; --accent-2: #2a4f8f; --accent-soft: #e4eaf4; --on-accent: #ffffff;
-    --ok: #2a6f47; --ok-soft: #e2efe6; --warn: #8f5a10; --warn-soft: #f6ead3; --bad: #a13328; --bad-soft: #f5e1dd;
-    --neutral: #5d584e; --neutral-soft: #eae6dc;
-    --shadow: 0 1px 2px rgba(46,38,20,.05), 0 6px 18px -8px rgba(46,38,20,.12);
-    --shadow-lg: 0 2px 4px rgba(46,38,20,.05), 0 20px 44px -16px rgba(46,38,20,.22);
-    --sans: "Segoe UI Variable Text", "Segoe UI", -apple-system, "Helvetica Neue", Helvetica, Arial, system-ui, sans-serif;
-    --serif: "Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif;
-    --mono: ui-monospace, "SF Mono", "Cascadia Code", Consolas, monospace;
-    --side-w: 280px; --col: 760px; --ease: cubic-bezier(.2,.7,.2,1);
-  }
-  /* The dark palette is declared twice: once for "follow the system", once for an explicit choice. */
-  @media (prefers-color-scheme: dark) {
-    :root:not([data-theme="light"]) {
-      --paper: #171614; --paper-2: #1e1d1a; --surface: #24231f; --line: #33312b; --line-2: #48443b;
-      --ink: #ece8df; --ink-2: #c9c4b7; --muted: #979082;
-      --accent: #a9c1ea; --accent-2: #c3d4f2; --accent-soft: #252f3f; --on-accent: #101722;
-      --ok: #80c79b; --ok-soft: #1d3125; --warn: #e0b267; --warn-soft: #382d1a; --bad: #ee8d81; --bad-soft: #3b221e;
-      --neutral: #b6b0a3; --neutral-soft: #2c2a26;
-      --shadow: 0 1px 2px rgba(0,0,0,.3), 0 6px 18px -8px rgba(0,0,0,.45);
-      --shadow-lg: 0 2px 4px rgba(0,0,0,.3), 0 20px 44px -16px rgba(0,0,0,.65);
-    }
-  }
-  :root[data-theme="dark"] {
-    color-scheme: dark;
-    --paper: #171614; --paper-2: #1e1d1a; --surface: #24231f; --line: #33312b; --line-2: #48443b;
-    --ink: #ece8df; --ink-2: #c9c4b7; --muted: #979082;
-    --accent: #a9c1ea; --accent-2: #c3d4f2; --accent-soft: #252f3f; --on-accent: #101722;
-    --ok: #80c79b; --ok-soft: #1d3125; --warn: #e0b267; --warn-soft: #382d1a; --bad: #ee8d81; --bad-soft: #3b221e;
-    --neutral: #b6b0a3; --neutral-soft: #2c2a26;
-    --shadow: 0 1px 2px rgba(0,0,0,.3), 0 6px 18px -8px rgba(0,0,0,.45);
-    --shadow-lg: 0 2px 4px rgba(0,0,0,.3), 0 20px 44px -16px rgba(0,0,0,.65);
+    --bg: light-dark(#fff, #121212); --raise: light-dark(#f2f2f2, #202020); --line: light-dark(#dcdcdc, #333);
+    --ink: light-dark(#111, #f1f1f1); --dim: light-dark(#5e5e5e, #a3a3a3);
+    --me: light-dark(#111, #f1f1f1); --on-me: light-dark(#fff, #111);
+    --mark: light-dark(#ffe94a, #574d00); --on-mark: light-dark(#111, #fff6b3);
+    --chip: light-dark(#fff4a3, #3b3500); --chip-on: light-dark(#ffe011, #6b5f00); --bad: light-dark(#b3261e, #ff8f85);
+    --ui: "Schibsted Grotesk", system-ui, sans-serif; --law: "Source Serif 4", Georgia, serif;
+    --ease: cubic-bezier(.22, 1, .36, 1); --panel: 46vw;
   }
   :root[data-theme="light"] { color-scheme: light; }
+  :root[data-theme="dark"] { color-scheme: dark; }
 
   * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
   html, body { height: 100%; }
-  body { margin: 0; -webkit-tap-highlight-color: transparent; -webkit-text-size-adjust: 100%; background: var(--paper); color: var(--ink);
-         font: 15.5px/1.6 var(--sans); -webkit-font-smoothing: antialiased; font-variant-numeric: tabular-nums; }
-  button { font: inherit; color: inherit; cursor: pointer; background: none; border: 0; }
-  button:active:not(:disabled) { transform: translateY(1px); }
-  a { color: var(--accent); text-underline-offset: 3px; }
-  h1, h2, h4, p { margin: 0; }
-  .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-  .skip { position: absolute; left: 12px; top: -48px; z-index: 30; background: var(--accent); color: var(--on-accent); padding: 8px 14px; border-radius: 8px; text-decoration: none; }
+  body { margin: 0; overflow: hidden; background: var(--bg); color: var(--ink); font: 17px/1.55 var(--ui);
+         -webkit-font-smoothing: antialiased; -webkit-tap-highlight-color: transparent; -webkit-text-size-adjust: 100%; }
+  h1, h2, h3, p, ol, ul { margin: 0; padding: 0; }
+  button { font: inherit; color: inherit; background: none; border: 0; padding: 0; text-align: left; cursor: pointer; }
+  button:disabled { cursor: not-allowed; }
+  a { color: inherit; text-underline-offset: 3px; }
+  :focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+  svg { width: 20px; height: 20px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+  .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .skip { position: absolute; left: 12px; top: -60px; z-index: 9; background: var(--me); color: var(--on-me); padding: 8px 14px; }
   .skip:focus { top: 12px; }
-  :focus-visible { outline: 2px solid var(--accent-2); outline-offset: 2px; border-radius: 8px; }
-  svg.i { width: 18px; height: 18px; flex: none; }
-  .mark { width: 30px; height: 30px; border-radius: 8px; background: var(--accent); color: var(--on-accent); display: grid; place-items: center; flex: none;
-          font: 700 19px/1 var(--serif); padding-bottom: 1px; }
 
-  .app { display: grid; grid-template-columns: var(--side-w) 1fr; height: 100vh; height: 100dvh; overflow: hidden; transition: grid-template-columns .22s var(--ease); }
-  .app.collapsed { grid-template-columns: 0 1fr; }
+  /* The chat keeps its own column; opening the law gives it a second one. */
+  .app { display: grid; grid-template-columns: minmax(0, 1fr) 0px; height: 100dvh; overflow: hidden; transition: grid-template-columns .42s var(--ease); }
+  .app.open { grid-template-columns: minmax(0, 1fr) var(--panel); }
+  .chat { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr) auto; min-width: 0; height: 100dvh; }
 
-  /* ---------------- sidebar ---------------- */
-  aside.side { background: var(--paper-2); border-right: 1px solid var(--line); display: flex; flex-direction: column; min-width: 0; overflow: hidden; }
-  .app.collapsed aside.side { border-right: 0; }
-  .side-top { display: flex; align-items: center; gap: 11px; padding: 16px 12px 14px 18px; }
-  .brand { flex: 1; white-space: nowrap; font: 600 17px/1.2 var(--serif); letter-spacing: -.005em; }
-  .icon-btn { width: 36px; height: 36px; border-radius: 9px; display: grid; place-items: center; color: var(--muted); transition: background .15s, color .15s; }
-  .icon-btn:hover { background: var(--line); color: var(--ink); }
-  .new { margin: 0 14px 18px; display: flex; align-items: center; justify-content: center; gap: 8px; padding: 9px 12px; border-radius: 10px; font-weight: 600; font-size: 14px;
-         border: 1px solid var(--line-2); background: var(--surface); transition: border-color .15s, box-shadow .15s; }
-  .new:hover { border-color: var(--accent-2); box-shadow: var(--shadow); }
-  .new svg { width: 15px; height: 15px; color: var(--accent); }
-  .side-label { font-size: 12px; font-weight: 600; color: var(--muted); padding: 0 18px 6px; }
-  .convs { flex: 1; overflow-y: auto; padding: 0 10px 12px; }
-  .conv { display: flex; align-items: center; gap: 4px; border-radius: 9px; transition: background .15s; }
-  .conv button.open { flex: 1; min-width: 0; text-align: left; padding: 8px 10px; border-radius: 9px; font-size: 14px; color: var(--ink-2);
-                      white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .conv:hover { background: var(--line); }
-  .conv.active { background: var(--surface); box-shadow: var(--shadow); }
-  .conv.active button.open { color: var(--ink); font-weight: 600; }
-  .conv .del { opacity: 0; width: 28px; height: 28px; border-radius: 7px; display: grid; place-items: center; color: var(--muted); margin-right: 4px; }
-  .conv:hover .del, .conv .del:focus-visible { opacity: 1; }
+  .bar { display: flex; align-items: center; gap: 4px; min-height: 60px; padding: env(safe-area-inset-top) 16px 0 28px; font-size: 15px; color: var(--dim); }
+  .bar b { flex: 1; color: var(--ink); font-size: 16px; font-weight: 700; white-space: nowrap; }
+  .bar button { display: flex; align-items: center; gap: 7px; min-height: 44px; padding: 0 10px; border-radius: 8px; white-space: nowrap; transition: color .15s; }
+  .bar button:hover, .bar button[aria-pressed="true"] { color: var(--ink); }
+  .bar button[aria-pressed="true"] { font-weight: 700; }
+  .bar .ico svg { display: none; }
+
+  #menu { inset: 58px 20px auto auto; width: min(360px, calc(100vw - 24px)); max-height: 80dvh; overflow: auto; margin: 0; padding: 18px; border: 1px solid var(--line); border-radius: 14px;
+          background: var(--bg); color: var(--ink); font-size: 15px; box-shadow: 0 18px 50px -18px rgb(0 0 0 / .35);
+          opacity: 0; transform: translateY(-8px); transition: opacity .2s, transform .28s var(--ease), display .28s allow-discrete, overlay .28s allow-discrete; }
+  @media (min-width: 861px) { .app.open ~ #menu { right: calc(var(--panel) + 20px); } }
+  #menu:popover-open { opacity: 1; transform: none; }
+  @starting-style { #menu:popover-open { opacity: 0; transform: translateY(-8px); } }
+  .conv { display: flex; border-radius: 8px; }
+  .conv.active { background: var(--raise); font-weight: 600; }
+  .conv .pick { flex: 1; min-width: 0; min-height: 44px; padding: 0 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .conv .del { width: 44px; display: grid; place-items: center; color: var(--dim); }
   .conv .del:hover { color: var(--bad); }
-  .conv .del svg { width: 15px; height: 15px; }
-  .empty-convs { font-size: 13px; color: var(--muted); padding: 4px 8px; line-height: 1.5; }
-  .side-foot { border-top: 1px solid var(--line); padding: 14px 18px 18px; display: grid; gap: 12px; }
-  .docs { display: grid; gap: 2px; }
-  .docs a { display: flex; align-items: baseline; gap: 8px; text-decoration: none; color: var(--ink); padding: 5px 0; font-size: 13.5px; }
-  .docs a b { font-weight: 600; }
-  .docs a span { color: var(--muted); font-size: 12px; flex: 1; }
-  .docs a svg { width: 13px; height: 13px; color: var(--muted); align-self: center; transition: transform .15s, color .15s; }
-  .docs a:hover svg { color: var(--accent); transform: translate(1px, -1px); }
-  .fine { font-size: 12px; color: var(--muted); line-height: 1.55; }
+  #menu .note { color: var(--dim); font-size: 14px; }
+  #menu hr { border: 0; border-top: 1px solid var(--line); margin: 14px 0; }
+  .docs a { display: flex; justify-content: space-between; padding: 8px 0; }
+  .docs span { color: var(--dim); }
 
-  /* ---------------- main ---------------- */
-  main { display: grid; grid-template-rows: auto 1fr auto; grid-template-columns: minmax(0, 1fr); min-width: 0; min-height: 0; position: relative;
-         background: radial-gradient(1000px 420px at 50% -80px, var(--accent-soft), transparent 72%); }
-  .bar { display: flex; align-items: center; gap: 8px; padding: 10px 18px; min-height: 58px; }
-  .bar .title { flex: 1; min-width: 0; font-size: 14.5px; color: var(--ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .seg { display: inline-flex; background: var(--paper-2); border: 1px solid var(--line); border-radius: 10px; padding: 2px; }
-  .seg button { padding: 4px 11px; border-radius: 8px; font-size: 12.5px; font-weight: 600; color: var(--muted); transition: background .15s, color .15s; }
-  .seg button[aria-pressed="true"] { background: var(--surface); color: var(--ink); box-shadow: var(--shadow); }
-  .theme { display: inline-flex; align-items: center; gap: 6px; padding: 5px 11px 5px 9px; border-radius: 10px; border: 1px solid var(--line); font-size: 12.5px; font-weight: 600;
-           color: var(--ink-2); transition: border-color .15s, color .15s; }
-  .theme:hover { border-color: var(--line-2); color: var(--ink); }
-  .theme svg { width: 15px; height: 15px; }
-  .show-when-collapsed, .only-mobile { display: none; }
-  .app.collapsed .show-when-collapsed { display: grid; }
+  .scroll { position: relative; overflow-y: auto; overscroll-behavior: contain; padding: 14px 28px 24px; }
+  .col { max-width: 660px; margin: 0 auto; }
+  .home { min-height: 100%; display: flex; flex-direction: column; justify-content: flex-end; }
+  .home h1 { font-size: clamp(34px, 4.4vw, 52px); line-height: 1.05; letter-spacing: -.03em; font-weight: 750; text-wrap: pretty; }
+  .home > p { font-size: 18px; color: var(--dim); margin: 14px 0 30px; max-width: 52ch; text-wrap: pretty; }
+  .pills { display: flex; flex-wrap: wrap; gap: 8px; }
+  .pills button { border: 1px solid var(--line); border-radius: 22px; padding: 9px 16px; min-height: 44px; font-size: 15px; transition: border-color .15s, transform .15s var(--ease); }
+  .pills button:hover { border-color: var(--ink); }
+  .pills button:active, .chip:active { transform: scale(.97); }
 
-  .scroll { overflow-y: auto; min-height: 0; overscroll-behavior: contain; scroll-behavior: smooth; }
-  .col { max-width: var(--col); margin: 0 auto; padding: 0 24px; }
-
-  /* home */
-  .home { min-height: 100%; display: flex; flex-direction: column; justify-content: center; padding-top: 12px; padding-bottom: 9vh; }
-  .home[hidden] { display: none; }
-  .eyebrow { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); margin-bottom: 16px; }
-  .tag { font-size: 11.5px; font-weight: 700; letter-spacing: .04em; color: var(--accent); background: var(--accent-soft); padding: 3px 8px; border-radius: 6px; }
-  .home h1 { font: 600 clamp(30px, 4.6vw, 44px)/1.12 var(--serif); letter-spacing: -.02em; text-wrap: balance; }
-  .lede { color: var(--ink-2); margin: 14px 0 26px; max-width: 58ch; font-size: 16.5px; text-wrap: pretty; }
-  .pledges { display: flex; flex-wrap: wrap; gap: 6px 20px; margin: 14px 4px 0; font-size: 12.5px; color: var(--muted); }
-  .pledges > span { display: inline-flex; align-items: center; gap: 6px; }
-  .pledges svg { width: 14px; height: 14px; color: var(--ok); }
-  .h-sec { font: 600 12.5px/1 var(--sans); color: var(--muted); margin: 34px 0 10px; }
-  .chips { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-  .chip { text-align: left; border: 1px solid var(--line); background: var(--surface); padding: 12px 14px; border-radius: 12px; font-size: 14.5px; color: var(--ink);
-          display: grid; grid-template-columns: 1fr auto; gap: 4px 10px; align-items: end; transition: border-color .15s, box-shadow .2s, transform .2s var(--ease); }
-  .chip small { grid-column: 1 / -1; font-size: 11px; font-weight: 700; letter-spacing: .04em; color: var(--accent); }
-  .chip svg { width: 15px; height: 15px; color: var(--muted); transition: transform .2s var(--ease), color .15s; }
-  .chip:hover { border-color: var(--accent-2); box-shadow: var(--shadow); transform: translateY(-1px); }
-  .chip:hover svg { color: var(--accent); transform: translate(2px, -2px); }
-  .how { list-style: none; padding: 0; margin: 30px 0 0; display: grid; grid-template-columns: repeat(3, 1fr); border-top: 1px solid var(--line); counter-reset: how; }
-  .how li { padding: 14px 16px 0 0; font-size: 13px; color: var(--muted); line-height: 1.5; counter-increment: how; }
-  .how li + li { padding-left: 16px; border-left: 1px solid var(--line); }
-  .how li b { display: block; color: var(--ink); font-weight: 600; font-size: 13.5px; margin-bottom: 2px; }
-  .how li b::before { content: counter(how) ". "; color: var(--accent); }
-
-  /* conversation */
-  .thread { padding-top: 8px; padding-bottom: 32px; display: flex; flex-direction: column; gap: 22px; }
-  .thread[hidden] { display: none; }
-  .thread > * { animation: rise .28s var(--ease) both; }
-  @keyframes rise { from { opacity: 0; transform: translateY(6px); } }
-  .u { align-self: flex-end; max-width: 80%; background: var(--accent); color: var(--on-accent); padding: 10px 16px; border-radius: 16px 16px 4px 16px;
-       white-space: pre-wrap; overflow-wrap: anywhere; scroll-margin-top: 12px; }
-  .a { background: var(--surface); border: 1px solid var(--line); border-radius: 16px; box-shadow: var(--shadow); overflow: hidden; }
-  .verdict { display: flex; align-items: center; gap: 11px; padding: 11px 18px; border-bottom: 1px solid var(--line); font-size: 13px; color: var(--ink-2); }
-  .verdict .v-ico { width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; flex: none; }
-  .verdict .v-ico svg { width: 15px; height: 15px; }
-  .verdict b { font-weight: 650; font-size: 13.5px; margin-right: 8px; }
-  .v-verified { background: var(--ok-soft); } .v-verified b, .v-verified .v-ico { color: var(--ok); }
-  .v-partially_verified, .v-unavailable { background: var(--warn-soft); } .v-partially_verified b, .v-partially_verified .v-ico, .v-unavailable b, .v-unavailable .v-ico { color: var(--warn); }
-  .v-unverified, .v-error { background: var(--bad-soft); } .v-unverified b, .v-unverified .v-ico, .v-error b, .v-error .v-ico { color: var(--bad); }
-  .v-refused { background: var(--neutral-soft); } .v-refused b, .v-refused .v-ico { color: var(--neutral); }
-  .v-off_topic, .v-clarify { background: var(--accent-soft); } .v-off_topic b, .v-off_topic .v-ico, .v-clarify b, .v-clarify .v-ico { color: var(--accent); }
-  .verdict .v-ico { background: var(--surface); }
-  .a-body { padding: 16px 18px 4px; }
-  .interp { font-size: 13px; color: var(--muted); margin: 0 0 10px; }
-  .interp b { font-weight: 600; color: var(--ink-2); }
-  .redact { display: inline-flex; gap: 8px; align-items: center; font-size: 13px; color: var(--warn); background: var(--warn-soft); border-radius: 8px; padding: 5px 10px; margin-bottom: 10px; }
-  .md { font-size: 16px; line-height: 1.7; color: var(--ink); overflow-wrap: anywhere; max-width: 68ch; }
-  .md p { margin: 0 0 12px; text-wrap: pretty; }
-  .md ul { margin: 0 0 12px; padding-left: 20px; }
+  .thread { display: flex; flex-direction: column; gap: 24px; }
+  .u { align-self: flex-end; max-width: 85%; background: var(--me); color: var(--on-me); padding: 11px 17px; border-radius: 20px; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .new { animation: rise .42s var(--ease) backwards; }
+  .new .foot, .follow.new { animation: rise .42s var(--ease) .12s backwards; }
+  @keyframes rise { from { opacity: 0; transform: translateY(14px); } }
+  .side { font-size: 15px; color: var(--dim); margin-bottom: 8px; }
+  .side b { color: var(--ink); font-weight: 650; }
+  .side.bad b { color: var(--bad); }
+  .md { overflow-wrap: anywhere; }
+  .md p, .md ul { margin-bottom: 12px; text-wrap: pretty; }
+  .md > :last-child { margin-bottom: 0; }
+  .md ul { padding-left: 20px; }
   .md li { margin: 5px 0; }
-  .md li::marker { color: var(--muted); }
-  .md strong { font-weight: 650; }
-  .md code { font-family: var(--mono); font-size: .88em; background: var(--paper-2); padding: 1px 5px; border-radius: 5px; }
+  .md strong { font-weight: 700; }
+  .foot { margin-top: 14px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 14px; color: var(--dim); }
+  .chip { background: var(--chip); color: var(--on-mark); font-size: 14px; font-weight: 600; padding: 6px 11px; border-radius: 6px; transition: background .2s, transform .15s var(--ease); }
+  .chip:hover, .chip[aria-expanded="true"] { background: var(--chip-on); }
+  .acts { flex-basis: 100%; display: flex; gap: 16px; }
+  .acts button { min-height: 32px; text-decoration: underline; text-decoration-color: var(--line); text-underline-offset: 4px; transition: color .15s; }
+  .acts button:hover { color: var(--ink); }
+  .extract { font: 17px/1.6 var(--law); margin: 18px 0 8px; }
 
-  .cites { border-top: 1px solid var(--line); padding: 14px 18px 6px; }
-  .cites h4, .extracts h4, .details h4 { font-size: 12.5px; font-weight: 600; color: var(--muted); margin-bottom: 8px; }
-  details.cite { border: 1px solid var(--line); border-radius: 10px; margin-bottom: 8px; background: var(--paper); transition: border-color .15s; }
-  details.cite[open] { border-color: var(--line-2); }
-  details.cite summary { list-style: none; cursor: pointer; display: flex; align-items: baseline; gap: 10px; padding: 9px 12px; border-radius: 10px; }
-  details.cite summary::-webkit-details-marker { display: none; }
-  details.cite summary:hover .ref { color: var(--accent); }
-  .cite .ref { font-weight: 650; font-size: 13.5px; white-space: nowrap; transition: color .15s; }
-  .cite .hdr { flex: 1; min-width: 0; font-size: 13px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .cite .chev { width: 15px; height: 15px; color: var(--muted); align-self: center; transition: transform .2s var(--ease); }
-  details.cite[open] .chev { transform: rotate(180deg); }
-  .cite-body { padding: 2px 14px 12px; border-left: 3px solid var(--ok); margin: 0 12px 12px; }
-  .cite-body.plain { border-left-color: var(--line-2); }
-  q { display: block; font: 15.5px/1.62 var(--serif); color: var(--ink-2); quotes: "« " " »" "“" "”"; }
-  q + q { margin-top: 10px; }
-  .cite-body a { display: inline-flex; align-items: center; gap: 4px; margin-top: 10px; font-size: 12.5px; font-weight: 600; text-decoration: none; }
-  .cite-body a:hover { text-decoration: underline; }
-  .cite-body a svg { width: 13px; height: 13px; }
-  .extracts { border-top: 1px solid var(--line); padding: 14px 18px 6px; }
+  /* One request, one unknown duration: a highlighter passes over the words until the answer is here. */
+  .wait span { background: linear-gradient(var(--mark), var(--mark)) no-repeat 0 / 0 100%; padding: 3px 0; animation: read 1.8s var(--ease) infinite; }
+  @keyframes read { 0% { background-size: 0 100%; background-position: 0 0; } 55% { background-size: 100% 100%; background-position: 0 0; } 56% { background-size: 100% 100%; background-position: 100% 0; } 100% { background-size: 0 100%; background-position: 100% 0; } }
 
-  .meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; padding: 6px 10px 8px; border-top: 1px solid var(--line); }
-  .meta .grow { flex: 1; }
-  .act { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; font-weight: 600; color: var(--muted); padding: 6px 9px; border-radius: 8px; transition: background .15s, color .15s; }
-  .act:hover { background: var(--paper-2); color: var(--ink); }
-  .act svg { width: 15px; height: 15px; }
-  .act.primary { color: var(--accent); }
-  .details { font-size: 13px; color: var(--ink-2); border-top: 1px solid var(--line); padding: 12px 18px 14px; background: var(--paper); }
-  .details[hidden] { display: none; }
-  .details h4 + .row { margin-top: 0; }
-  .details h4:not(:first-child) { margin-top: 12px; }
-  .details .row { display: grid; grid-template-columns: 34px 1fr; gap: 8px; padding: 2px 0; }
-  .details .lbl { font-family: var(--mono); font-size: 12px; color: var(--muted); }
-  .details .rej { border-left: 3px solid var(--bad); padding: 2px 10px; margin: 4px 0; }
-  .follow { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: -8px; }
-  .follow span { font-size: 12.5px; color: var(--muted); margin-right: 2px; }
-  .follow button { font-size: 13px; padding: 6px 12px; border-radius: 9px; border: 1px solid var(--line); background: var(--surface); color: var(--ink-2); transition: border-color .15s, color .15s; }
-  .follow button:hover { border-color: var(--accent-2); color: var(--accent); }
+  .dock { padding: 6px 28px max(14px, env(safe-area-inset-bottom)); }
+  .composer { max-width: 660px; margin: 0 auto; display: flex; align-items: flex-end; gap: 10px; border: 1.5px solid var(--ink); border-radius: 27px; padding: 5px 5px 5px 20px; transition: box-shadow .2s; }
+  .composer:focus-within { box-shadow: 0 0 0 3px var(--mark); }
+  .composer textarea { flex: 1; min-width: 0; border: 0; outline: 0; resize: none; background: none; color: inherit; font: inherit; line-height: 24px; height: 44px; max-height: 190px; padding: 10px 0; }
+  .composer textarea::placeholder { color: var(--dim); opacity: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .send { min-height: 44px; padding: 0 20px; border-radius: 22px; background: var(--me); color: var(--on-me); font-weight: 650; font-size: 15px; transition: opacity .15s, transform .15s var(--ease); }
+  .send:active { transform: scale(.96); }
+  .send:disabled { opacity: .35; }
+  .fine { max-width: 660px; margin: 9px auto 0; text-align: center; font-size: 13px; color: var(--dim); }
 
-  /* waiting for an answer: the three real steps, then the shape of the answer */
-  .pending { background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 16px 18px 18px; box-shadow: var(--shadow); }
-  .steps { list-style: none; margin: 0 0 16px; padding: 0; display: grid; gap: 7px; font-size: 13.5px; color: var(--muted); }
-  .steps li { display: flex; align-items: center; gap: 10px; transition: color .2s; }
-  .steps .dot { width: 16px; height: 16px; border-radius: 50%; border: 1.5px solid var(--line-2); flex: none; display: grid; place-items: center; transition: background .2s, border-color .2s; }
-  .steps .dot svg { width: 10px; height: 10px; opacity: 0; color: var(--on-accent); }
-  .steps li.on { color: var(--ink); font-weight: 600; }
-  .steps li.on .dot { border-color: var(--accent); animation: pulse 1.4s ease-in-out infinite; }
-  .steps li.done { color: var(--ink-2); }
-  .steps li.done .dot { background: var(--ok); border-color: var(--ok); }
-  .steps li.done .dot svg { opacity: 1; }
-  @keyframes pulse { 50% { box-shadow: 0 0 0 5px var(--accent-soft); } }
-  .skel { display: grid; gap: 9px; }
-  .skel i { height: 11px; border-radius: 6px; background: linear-gradient(90deg, var(--paper-2) 25%, var(--line) 37%, var(--paper-2) 63%); background-size: 400% 100%; animation: shimmer 1.6s linear infinite; }
-  .skel i:nth-child(2) { width: 92%; } .skel i:nth-child(3) { width: 64%; }
-  @keyframes shimmer { from { background-position: 100% 0; } to { background-position: 0 0; } }
-
-  /* composer */
-  .dock { padding: 0 24px 14px; }
-  .dock[hidden] { display: none; }
-  .home .dock { padding: 0; }
-  .composer { max-width: calc(var(--col) - 48px); margin: 0 auto; background: var(--surface); border: 1px solid var(--line-2); border-radius: 16px;
-              box-shadow: var(--shadow-lg); padding: 14px 12px 10px 18px; transition: border-color .15s, box-shadow .2s; }
-  .composer:focus-within { border-color: var(--accent-2); box-shadow: var(--shadow-lg), 0 0 0 3px var(--accent-soft); }
-  .composer textarea { width: 100%; border: 0; outline: none; resize: none; background: transparent; color: var(--ink); font: inherit; font-size: 16.5px;
-                       line-height: 1.5; min-height: 27px; max-height: 200px; padding: 2px 0 10px; }
-  .composer textarea::placeholder { color: var(--muted); }
-  .composer .row { display: flex; align-items: center; gap: 12px; }
-  .composer .note { font-size: 12px; color: var(--muted); display: inline-flex; align-items: center; gap: 6px; }
-  .composer .note svg { width: 14px; height: 14px; }
-  .composer .grow { flex: 1; }
-  kbd { font: 600 11px/1 var(--sans); border: 1px solid var(--line-2); border-bottom-width: 2px; border-radius: 5px; padding: 3px 5px; color: var(--ink-2); background: var(--paper); }
-  .send { height: 38px; padding: 0 14px 0 12px; border-radius: 10px; background: var(--accent); color: var(--on-accent); display: inline-flex; align-items: center; gap: 7px;
-          font-weight: 600; font-size: 14px; transition: opacity .15s, background .15s; }
-  .send:hover:not(:disabled) { background: var(--accent-2); }
-  .send:disabled { opacity: .35; cursor: not-allowed; }
-  .send svg { width: 16px; height: 16px; }
-  .disclaimer { text-align: center; font-size: 12px; color: var(--muted); margin: 9px auto 0; max-width: var(--col); }
-
+  .law { min-width: 0; height: 100dvh; overflow: hidden auto; overscroll-behavior: contain; background: var(--bg); border-left: 1px solid var(--line); outline: 0; visibility: hidden; transition: visibility .42s; }
+  .open .law { visibility: visible; transition-duration: 0s; }   /* visible at once, so it can take the focus */
+  .sheet { width: calc(var(--panel) - 1px); padding: 0 44px 60px; }
+  .sheet header { position: sticky; top: 0; background: var(--bg); padding: 10px 0 16px; z-index: 1; }
+  .sheet header > div { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 44px; font-size: 15px; color: var(--dim); }
+  .sheet header button { min-height: 44px; color: var(--ink); text-decoration: underline; text-underline-offset: 4px; }
+  .sheet h2 { font: 600 26px/1.2 var(--law); text-wrap: balance; }
+  .sheet h3 { font-size: 16px; margin: 28px 0 8px; }
+  .body { animation: rise .42s var(--ease) backwards; }
+  .part { display: grid; grid-template-columns: 34px minmax(0, 1fr); font: 17px/1.62 var(--law); color: var(--dim); margin-bottom: 16px; overflow-wrap: anywhere; }
+  .part i { font: 600 14px/27px var(--ui); }
+  .part.hit { color: var(--ink); }
+  .flat .part { grid-template-columns: minmax(0, 1fr); }
+  .flat .part i { display: none; }
+  mark { color: var(--on-mark); background: linear-gradient(var(--mark), var(--mark)) no-repeat 0 / 100% 100%; padding: 2px 0; animation: draw .9s var(--ease) .22s backwards; }
+  @keyframes draw { from { background-size: 0 100%; } }
+  .row { display: flex; width: 100%; justify-content: space-between; gap: 16px; padding: 12px 0; border-bottom: 1px solid var(--line); font-size: 15px; }
+  .row span { color: var(--dim); display: block; }
+  .row:hover { border-color: var(--ink); }
+  .row em { font-style: normal; align-self: center; background: var(--chip); color: var(--on-mark); padding: 2px 8px; border-radius: 5px; font-size: 14px; font-weight: 600; }
+  .rej { padding: 12px 0; border-bottom: 1px solid var(--line); font-size: 15px; }
+  .rej b { color: var(--bad); font-weight: 650; }
+  .rej p { font: 16px/1.55 var(--law); color: var(--dim); margin-top: 4px; }
   .scrim { display: none; }
-  .ico-close { display: none; }
-  @media (pointer: coarse) {
-    .icon-btn { width: 44px; height: 44px; }
-    .send { height: 44px; }
-    .seg button { padding: 8px 13px; }
-    .theme { padding: 9px 12px; }
-    .conv button.open { padding: 12px 10px; font-size: 15px; }
-    .conv .del { opacity: 1; width: 40px; height: 40px; }
-    .new { padding: 12px; }
-    .act { padding: 10px; }
-    details.cite summary { padding: 12px; }
-    .hint { display: none; }
-  }
-  @media (hover: none) {
-    .icon-btn:hover, .conv:hover, .act:hover { background: none; }
-    .chip:hover { transform: none; box-shadow: none; border-color: var(--line); }
-  }
-  @media (prefers-reduced-motion: reduce) {
-    *, *::before, *::after { animation: none !important; transition: none !important; }
-    .scroll { scroll-behavior: auto; }
-  }
+
+  @media (min-width: 861px) and (max-width: 1100px) { :root { --panel: 50vw; } .sheet { padding-inline: 28px; } .open .bar .ico svg { display: block; } .open .bar .ico span { display: none; } }
   @media (max-width: 860px) {
-    body { font-size: 15px; }
-    .bar { gap: 6px; min-height: 54px; padding: calc(6px + env(safe-area-inset-top)) max(10px, env(safe-area-inset-right)) 6px max(8px, env(safe-area-inset-left)); }
-    .only-mobile { display: grid; }
-    .ico-panel { display: none; }
-    .ico-close { display: block; }
-    .app, .app.collapsed { grid-template-columns: 1fr; }
-    aside.side { position: fixed; inset: 0 auto 0 0; width: min(310px, 86vw); z-index: 20; transform: translateX(-100%); transition: transform .22s var(--ease); box-shadow: var(--shadow-lg);
-                 padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom) env(safe-area-inset-left); overscroll-behavior: contain; }
-    .app.mobile-open aside.side { transform: none; }
-    .app.mobile-open .scrim { display: block; position: fixed; inset: 0; background: rgba(20,18,14,.4); z-index: 15; }
-    .show-when-collapsed, .app.collapsed .show-when-collapsed { display: grid; }
-    .hide-mobile { display: none !important; }
-    .col { padding-left: 16px; padding-right: 16px; }
-    .dock { padding: 0 12px max(10px, env(safe-area-inset-bottom)); }
-    .home { justify-content: flex-start; padding-top: 4vh; padding-bottom: 28px; }
-    .home h1 { font-size: 29px; }
-    .lede { font-size: 15.5px; margin-bottom: 20px; }
-    .chips { grid-template-columns: 1fr; gap: 8px; }
-    .how { grid-template-columns: 1fr; }
-    .how li, .how li + li { padding: 12px 0 0; border-left: 0; }
-    .u { max-width: 90%; }
-    .md { font-size: 15.5px; }
-    .a-body, .cites, .extracts, .details { padding-left: 14px; padding-right: 14px; }
-    .verdict { padding: 10px 14px; align-items: flex-start; }
-    .verdict b { display: block; }
-    .cite .hdr { display: none; }
-    .cite .ref { flex: 1; }
-    .send span { display: none; }
-    .send { padding: 0 13px; }
+    body { font-size: 16px; }
+    .app, .app.open { grid-template-columns: minmax(0, 1fr); }
+    .bar { padding-left: 16px; padding-right: 6px; min-height: 56px; gap: 0; }
+    .bar b { white-space: normal; line-height: 1.15; }
+    .bar .ico { width: 44px; padding: 0; justify-content: center; }
+    .bar .ico svg { display: block; }
+    .bar .ico span { display: none; }
+    .bar [data-lang][aria-pressed="true"] { display: none; }
+    .bar [data-lang] { min-width: 44px; justify-content: center; }
+    #menu { inset: calc(54px + env(safe-area-inset-top)) 12px auto auto; }
+    .scroll { padding: 8px 16px 20px; }
+    .home > p { font-size: 16px; margin: 12px 0 22px; }
+    .dock { padding-inline: 12px; }
+    .chip { padding: 10px 13px; }
+    .acts button { min-height: 44px; }
+    .law { position: fixed; inset: auto 0 0; z-index: 5; height: 80dvh; border: 0; border-radius: 18px 18px 0 0; transform: translateY(100%); transition: transform .42s var(--ease), visibility .42s; }
+    .open .law { transform: none; transition-duration: .42s, 0s; }
+    .sheet { width: 100%; padding: 0 18px 40px; }
+    .sheet h2 { font-size: 22px; }
+    .part { grid-template-columns: 26px minmax(0, 1fr); }
+    .scrim { display: block; position: fixed; inset: 0; z-index: 4; background: rgb(0 0 0 / .5); opacity: 0; pointer-events: none; transition: opacity .3s; }
+    .open .scrim { opacity: 1; pointer-events: auto; }
   }
+  @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } .wait span { background-size: 100% 100%; } }
 </style>
 </head>
 <body>
 <a class="skip" href="#q" data-i18n="skip"></a>
-<svg width="0" height="0" style="position:absolute" aria-hidden="true">
-  <symbol id="i-up" viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
-  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></symbol>
-  <symbol id="i-panel" viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="17" height="15" rx="3" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M9.5 4.5v15" stroke="currentColor" stroke-width="1.8"/></symbol>
-  <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></symbol>
-  <symbol id="i-alert" viewBox="0 0 24 24"><path d="M12 4l9 16H3l9-16z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M12 10v4M12 17v.3" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
-  <symbol id="i-minus" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M8 12h8" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
-  <symbol id="i-copy" viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M16 8V6a2 2 0 00-2-2H6a2 2 0 00-2 2v8a2 2 0 002 2h2" fill="none" stroke="currentColor" stroke-width="1.8"/></symbol>
-  <symbol id="i-list" viewBox="0 0 24 24"><path d="M8 7h12M8 12h12M8 17h12M4 7h.01M4 12h.01M4 17h.01" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
-  <symbol id="i-book" viewBox="0 0 24 24"><path d="M4 5.5A2.5 2.5 0 016.5 3H20v15H6.5A2.5 2.5 0 004 20.5v-15zM4 20.5A2.5 2.5 0 006.5 23H20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></symbol>
-  <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="9" rx="2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M8 11V8a4 4 0 018 0v3" fill="none" stroke="currentColor" stroke-width="1.8"/></symbol>
-  <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
-  <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M12 11v6M12 7.5v.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
-  <symbol id="i-chev" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
-  <symbol id="i-out" viewBox="0 0 24 24"><path d="M8 16L17 7M9 7h8v8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
-  <symbol id="i-retry" viewBox="0 0 24 24"><path d="M20 12a8 8 0 11-2.6-5.9M20 4v5h-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
-  <symbol id="i-contrast" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M12 3.5a8.5 8.5 0 000 17z" fill="currentColor"/></symbol>
-</svg>
-
 <div class="app" id="app">
-  <aside class="side" id="side" aria-label="Conversations">
-    <div class="side-top">
-      <span class="mark" aria-hidden="true">§</span>
-      <span class="brand">Compliance Copilot</span>
-      <button type="button" class="icon-btn" id="collapse" data-i18n-label="hideSide"><svg class="i ico-panel"><use href="#i-panel"/></svg><svg class="i ico-close"><use href="#i-x"/></svg></button>
-    </div>
-    <button type="button" class="new" id="new-chat"><svg><use href="#i-plus"/></svg><span data-i18n="newChat"></span></button>
-    <div class="side-label" data-i18n="recent"></div>
-    <nav class="convs" id="convs"></nav>
-    <div class="side-foot">
-      <div>
-        <div class="side-label" style="padding-left:0" data-i18n="refs"></div>
-        <div class="docs">
-          <a id="doc-gdpr" target="_blank" rel="noopener"><b data-i18n="gdprName"></b><span data-i18n="gdprRef"></span><svg><use href="#i-out"/></svg></a>
-          <a id="doc-aia" target="_blank" rel="noopener"><b data-i18n="aiaName"></b><span data-i18n="aiaRef"></span><svg><use href="#i-out"/></svg></a>
-        </div>
-      </div>
-      <p class="fine" id="disclosure"></p>
-    </div>
-  </aside>
-  <div class="scrim" id="scrim"></div>
-
-  <main>
+  <main class="chat" id="chat">
     <div class="bar">
-      <button type="button" class="icon-btn show-when-collapsed" id="expand" data-i18n-label="showSide"><svg class="i"><use href="#i-panel"/></svg></button>
-      <span class="title" id="conv-title"></span>
-      <button type="button" class="icon-btn only-mobile" id="new-chat-bar" data-i18n-label="newChat"><svg class="i"><use href="#i-plus"/></svg></button>
-      <button type="button" class="theme" id="theme"><svg><use href="#i-contrast"/></svg><span id="theme-label"></span></button>
-      <div class="seg" role="group" aria-label="Langue / Language">
-        <button type="button" data-lang="fr" aria-pressed="false">FR</button>
-        <button type="button" data-lang="en" aria-pressed="false">EN</button>
-      </div>
+      <b>Compliance Copilot</b>
+      <button type="button" class="ico" id="new-chat" data-i18n-label="newChat"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span data-i18n="newChat"></span></button>
+      <button type="button" class="ico" popovertarget="menu" data-i18n-label="history"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h10"/></svg><span data-i18n="history"></span></button>
+      <button type="button" class="ico" id="theme"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 000 16z" fill="currentColor"/></svg><span id="theme-label"></span></button>
+      <button type="button" data-lang="en" aria-label="English">EN</button>
+      <button type="button" data-lang="fr" aria-label="Français">FR</button>
     </div>
-
     <div class="scroll" id="scroll">
       <section class="col home" id="home">
-        <p class="eyebrow"><span class="tag" data-i18n="gdprName"></span><span class="tag" data-i18n="aiaName"></span><span data-i18n="eyebrow"></span></p>
         <h1 data-i18n="headline"></h1>
-        <p class="lede" data-i18n="sub"></p>
-        <div class="dock" id="home-dock"></div>
-        <div class="pledges">
-          <span><svg><use href="#i-check"/></svg><span data-i18n="t1"></span></span>
-          <span><svg><use href="#i-check"/></svg><span data-i18n="t2"></span></span>
-          <span><svg><use href="#i-check"/></svg><span data-i18n="t3"></span></span>
-        </div>
-        <h2 class="h-sec" data-i18n="tryTitle"></h2>
-        <div class="chips" id="chips"></div>
-        <ol class="how" data-i18n-label="how">
-          <li><b data-i18n="h1"></b><span data-i18n="s1"></span></li>
-          <li><b data-i18n="h2"></b><span data-i18n="s2"></span></li>
-          <li><b data-i18n="h3"></b><span data-i18n="s3"></span></li>
-        </ol>
+        <p data-i18n="sub"></p>
+        <div class="pills" id="examples" role="group" data-i18n-label="tryTitle"></div>
       </section>
       <section class="col thread" id="thread" aria-live="polite" aria-relevant="additions" hidden></section>
     </div>
-
-    <div class="dock" id="bottom-dock">
+    <div class="dock">
       <form class="composer" id="form">
-        <label for="q" class="sr-only" data-i18n="send"></label>
-        <textarea id="q" rows="1" maxlength="2000" autocomplete="off" enterkeyhint="send"></textarea>
-        <div class="row">
-          <span class="note hide-mobile"><svg><use href="#i-lock"/></svg><span data-i18n="noPii"></span></span>
-          <span class="grow"></span>
-          <span class="note hint hide-mobile"><kbd>Enter</kbd><span data-i18n="toSend"></span></span>
-          <button class="send" type="submit" id="send" disabled><svg><use href="#i-up"/></svg><span data-i18n="send"></span></button>
-        </div>
+        <label for="q" class="sr-only" data-i18n="placeholderShort"></label>
+        <textarea id="q" rows="1" maxlength="2000" autocomplete="off" enterkeyhint="send" aria-describedby="fine"></textarea>
+        <button class="send" type="submit" id="send" data-i18n="send" disabled></button>
       </form>
-      <p class="disclaimer" data-i18n="disclaimer"></p>
+      <p class="fine" id="fine"><span data-i18n="disclaimer"></span> <span data-i18n="noPii"></span>.</p>
     </div>
   </main>
+  <div class="scrim" id="scrim"></div>
+  <aside class="law" id="law" tabindex="-1" data-i18n-label="law" inert><div class="sheet" id="sheet"></div></aside>
+</div>
+<div id="menu" popover>
+  <nav id="convs" data-i18n-label="history"></nav>
+  <hr>
+  <div class="docs">
+    <a id="doc-gdpr" target="_blank" rel="noopener"><b data-i18n="gdprName"></b><span data-i18n="gdprRef"></span></a>
+    <a id="doc-aia" target="_blank" rel="noopener"><b data-i18n="aiaName"></b><span data-i18n="aiaRef"></span></a>
+  </div>
+  <hr>
+  <p class="note" data-i18n="disclosure"></p>
 </div>
 
 <script>
 const T = {
   fr: {
-    skip: "Aller à la question", newChat: "Nouvelle conversation", recent: "Récentes", noConvs: "Vos conversations de cet onglet apparaîtront ici.",
-    hideSide: "Masquer le panneau", showSide: "Afficher le panneau", del: "Supprimer",
-    refs: "Textes de référence", gdprName: "RGPD", gdprRef: "Règlement (UE) 2016/679", aiaName: "Règlement IA", aiaRef: "Règlement (UE) 2024/1689",
-    how: "Comment ça marche", h1: "Recherche", h2: "Réponse", h3: "Vérification",
-    s1: "Les articles pertinents sont retrouvés dans les textes officiels.", s2: "La réponse est rédigée uniquement à partir de ces passages.",
-    s3: "Chaque citation est comparée mot à mot au texte, sinon rejetée.",
-    eyebrow: "Textes officiels, cités mot à mot", headline: "Que souhaitez-vous vérifier ?",
-    sub: "Posez votre question en langage courant. La réponse cite l'article exact, et le dit quand les textes ne suffisent pas.",
-    t1: "Textes officiels EUR-Lex", t2: "Citations vérifiées mot à mot", t3: "Données personnelles masquées",
+    skip: "Aller à la question", newChat: "Nouvelle conversation", noConvs: "Vos conversations de cet onglet apparaîtront ici.",
+    history: "Conversations", del: "Supprimer",
+    gdprName: "RGPD", gdprRef: "Règlement (UE) 2016/679", aiaName: "Règlement IA", aiaRef: "Règlement (UE) 2024/1689",
+    headline: "Que souhaitez-vous vérifier ?",
+    sub: "Posez votre question en langage courant. Je réponds à partir des textes officiels et je vous montre les mots exacts de l'article.",
     tryTitle: "Exemples de questions",
-    placeholder: "Par exemple : dans quel délai notifier une violation de données ?", placeholderShort: "Posez votre question…", placeholderFollow: "Poser une question de suivi…", send: "Envoyer", toSend: "pour envoyer",
+    placeholder: "Par exemple : dans quel délai notifier une violation de données ?", placeholderShort: "Posez votre question…", placeholderFollow: "Poser une question de suivi…", send: "Envoyer",
     noPii: "Ne saisissez pas de données personnelles",
-    disclaimer: "Système d'IA · information générale, pas un avis juridique.",
-    // [category, short card label, full question sent] — the full wording retrieves the right article.
-    suggestions: [["RGPD", "Dans quel délai notifier une violation de données ?", "Dans quel délai faut-il notifier une violation de données à l'autorité de contrôle ?"],
-                  ["RÈGLEMENT IA", "Un chatbot doit-il dire qu'il est une IA ?", "Un chatbot doit-il indiquer aux utilisateurs qu'il est une IA ?"],
-                  ["RGPD", "Quand faut-il désigner un DPO ?", "Quand faut-il désigner un délégué à la protection des données ?"],
-                  ["RÈGLEMENT IA", "Quelles pratiques d'IA sont interdites ?", "Quelles pratiques d'IA sont interdites par le règlement sur l'IA ?"]],
+    disclaimer: "Système d'IA. Information générale, pas un avis juridique.",
+    // [short label, full question sent]: the full wording retrieves the right article.
+    suggestions: [["Dans quel délai notifier une violation de données ?", "Dans quel délai faut-il notifier une violation de données à l'autorité de contrôle ?"],
+                  ["Un chatbot doit-il dire qu'il est une IA ?", "Un chatbot doit-il indiquer aux utilisateurs qu'il est une IA ?"],
+                  ["Quand faut-il désigner un DPO ?", "Quand faut-il désigner un délégué à la protection des données ?"],
+                  ["Quelles pratiques d'IA sont interdites ?", "Quelles pratiques d'IA sont interdites par le règlement sur l'IA ?"]],
     followTitle: "Poursuivre :", followups: ["Quelles sont les sanctions ?", "Y a-t-il des exceptions ?", "À qui cela s'applique-t-il ?"],
     status: { verified: "Vérifié", partially_verified: "Partiellement vérifié", unverified: "Non vérifié", refused: "Hors des sources", unavailable: "Service saturé", off_topic: "Hors périmètre", clarify: "À préciser", error: "Erreur" },
     verdict: {
-      verified: (n) => n > 1 ? `${n} citations comparées mot à mot au texte officiel` : "1 citation comparée mot à mot au texte officiel",
+      verified: (n) => n > 1 ? `${n} citations conformes au texte officiel` : "Citation conforme au texte officiel",
       partially_verified: (n, m) => `${n} citation${n > 1 ? "s" : ""} vérifiée${n > 1 ? "s" : ""}, ${m} rejetée${m > 1 ? "s" : ""} et retirée${m > 1 ? "s" : ""}`,
       unverified: () => "Aucune citation n'a pu être vérifiée : la réponse n'est pas affichée",
       refused: () => "Les passages officiels retrouvés ne répondent pas à cette question",
@@ -432,37 +241,34 @@ const T = {
       off_topic: () => "Cet assistant ne traite que le RGPD et le règlement sur l'IA",
       clarify: () => "Reformulez votre demande comme une question", error: () => "La question n'a pas pu être traitée",
     },
-    cited: "Articles cités", extractsTitle: "Passages officiels les plus pertinents",
     interp: "Compris comme :", redacted: "Retiré avant traitement :",
-    details: "Passages consultés", consulted: "Passages transmis au modèle", rejected: "Citations rejetées", open: "Lire sur EUR-Lex", retry: "Réessayer",
-    thinking: ["Recherche dans les textes officiels", "Rédaction de la réponse", "Vérification des citations"],
+    read: (n) => n > 1 ? `${n} passages lus` : "1 passage lu", consulted: "Passages lus pour répondre", quoted: "Cité", rejected: "Citations rejetées", open: "Lire sur EUR-Lex", close: "Fermer",
+    law: "Texte officiel", loading: "Chargement du texte officiel", lawError: "Le texte complet n'a pas pu être chargé. Voici la citation vérifiée.", quoteIs: "Citation vérifiée",
+    reasons: { unknown_source: "renvoie à un passage qui n'a pas été lu", quote_too_short: "trop courte pour être vérifiée", quote_not_in_source: "absente du texte officiel" }, retry: "Réessayer",
+    thinking: "Lecture des textes officiels",
     copy: "Copier", copied: "Copié", netError: "Le service ne répond pas. Réessayez dans un instant.", untitled: "Nouvelle conversation",
     theme: "Thème", themes: { auto: "Auto", light: "Clair", dark: "Sombre" },
     disclosure: "Vous échangez avec un système d'intelligence artificielle. Les réponses sont générées automatiquement à partir des textes officiels cités et ne constituent pas un avis juridique. Les données personnelles détectées sont retirées avant traitement ; les conversations restent dans cet onglet.",
     cats: { EMAIL: "e-mail", PHONE: "téléphone", IBAN: "IBAN", NIR: "n° de sécurité sociale", CARD: "carte bancaire", IP: "adresse IP", NAME: "nom" },
   },
   en: {
-    skip: "Skip to the question box", newChat: "New conversation", recent: "Recent", noConvs: "Conversations from this tab will appear here.",
-    hideSide: "Hide sidebar", showSide: "Show sidebar", del: "Delete",
-    refs: "Reference texts", gdprName: "GDPR", gdprRef: "Regulation (EU) 2016/679", aiaName: "EU AI Act", aiaRef: "Regulation (EU) 2024/1689",
-    how: "How it works", h1: "Search", h2: "Answer", h3: "Verify",
-    s1: "The relevant articles are retrieved from the official texts.", s2: "The answer is written from those passages only.",
-    s3: "Every quotation is compared word for word with the text, or rejected.",
-    eyebrow: "Official texts, quoted word for word", headline: "What do you need to check?",
-    sub: "Ask in plain language. The answer quotes the exact article, and says so when the texts are not enough.",
-    t1: "Official EUR-Lex texts", t2: "Quotations checked word for word", t3: "Personal data masked",
+    skip: "Skip to the question box", newChat: "New conversation", noConvs: "Conversations from this tab will appear here.",
+    history: "Conversations", del: "Delete",
+    gdprName: "GDPR", gdprRef: "Regulation (EU) 2016/679", aiaName: "EU AI Act", aiaRef: "Regulation (EU) 2024/1689",
+    headline: "What do you need to check?",
+    sub: "Ask in plain language. I answer from the official texts and show you the exact words of the article.",
     tryTitle: "Example questions",
-    placeholder: "For example: how quickly must a data breach be notified?", placeholderShort: "Ask a question…", placeholderFollow: "Ask a follow-up…", send: "Send", toSend: "to send",
+    placeholder: "For example: how quickly must a data breach be notified?", placeholderShort: "Ask a question…", placeholderFollow: "Ask a follow-up…", send: "Send",
     noPii: "Do not enter personal data",
-    disclaimer: "AI system · general information, not legal advice.",
-    suggestions: [["GDPR", "How quickly must a data breach be notified?", "How quickly must a personal data breach be notified to the supervisory authority?"],
-                  ["EU AI ACT", "Must a chatbot say it is an AI?", "Must a chatbot tell users that it is an AI?"],
-                  ["GDPR", "When is a data protection officer required?", "When must an organisation appoint a data protection officer?"],
-                  ["EU AI ACT", "Which AI practices are prohibited?", "Which AI practices are prohibited by the AI Act?"]],
+    disclaimer: "AI system. General information, not legal advice.",
+    suggestions: [["How quickly must a data breach be notified?", "How quickly must a personal data breach be notified to the supervisory authority?"],
+                  ["Must a chatbot say it is an AI?", "Must a chatbot tell users that it is an AI?"],
+                  ["When is a data protection officer required?", "When must an organisation appoint a data protection officer?"],
+                  ["Which AI practices are prohibited?", "Which AI practices are prohibited by the AI Act?"]],
     followTitle: "Continue:", followups: ["What are the penalties?", "Are there exceptions?", "Who does this apply to?"],
     status: { verified: "Verified", partially_verified: "Partially verified", unverified: "Not verified", refused: "Outside the sources", unavailable: "Service busy", off_topic: "Out of scope", clarify: "Needs detail", error: "Error" },
     verdict: {
-      verified: (n) => n > 1 ? `${n} quotations compared word for word with the official text` : "1 quotation compared word for word with the official text",
+      verified: (n) => n > 1 ? `${n} quotations match the official text` : "Quotation matches the official text",
       partially_verified: (n, m) => `${n} quotation${n > 1 ? "s" : ""} verified, ${m} rejected and removed`,
       unverified: () => "No quotation could be verified, so the answer is not shown",
       refused: () => "The official passages retrieved do not answer this question",
@@ -470,24 +276,25 @@ const T = {
       off_topic: () => "This assistant only covers the GDPR and the EU AI Act",
       clarify: () => "Please phrase your request as a question", error: () => "The question could not be processed",
     },
-    cited: "Cited provisions", extractsTitle: "Most relevant official passages",
     interp: "Understood as:", redacted: "Removed before processing:",
-    details: "Passages consulted", consulted: "Passages given to the model", rejected: "Rejected quotations", open: "Read on EUR-Lex", retry: "Try again",
-    thinking: ["Searching the official texts", "Drafting the answer", "Verifying the quotations"],
+    read: (n) => n > 1 ? `${n} passages read` : "1 passage read", consulted: "Passages read for this answer", quoted: "Quoted", rejected: "Rejected quotations", open: "Read on EUR-Lex", close: "Close",
+    law: "Official text", loading: "Loading the official text", lawError: "The full text could not be loaded. Here is the verified quotation.", quoteIs: "Verified quotation",
+    reasons: { unknown_source: "points to a passage that was not read", quote_too_short: "too short to be checked", quote_not_in_source: "not in the official text" }, retry: "Try again",
+    thinking: "Reading the official texts",
     copy: "Copy", copied: "Copied", netError: "The service is not responding. Please try again in a moment.", untitled: "New conversation",
     theme: "Theme", themes: { auto: "Auto", light: "Light", dark: "Dark" },
     disclosure: "You are interacting with an AI system. Answers are generated automatically from the cited official texts and are not legal advice. Detected personal data is removed before processing; conversations stay in this tab.",
     cats: { EMAIL: "e-mail", PHONE: "phone", IBAN: "IBAN", NIR: "social security no.", CARD: "card number", IP: "IP address", NAME: "name" },
   },
 };
-const CELEX = { GDPR: "32016R0679", AIA: "32024R1689" };
-const ICON = { verified: "i-check", partially_verified: "i-alert", unverified: "i-alert", refused: "i-minus", unavailable: "i-alert", off_topic: "i-info", clarify: "i-info", error: "i-alert" };
+const CELEX = { gdpr: "32016R0679", aiact: "32024R1689" };
 const MAX_TURNS = 6, STORE = "cc.convs.v2", THEME = "cc.theme", THEMES = ["auto", "light", "dark"];
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-const icon = (id, cls = "") => `<svg class="${cls}"><use href="#${id}"/></svg>`;
+const touch = () => matchMedia("(pointer: coarse)").matches;
+const narrow = () => matchMedia("(max-width: 860px)").matches;
 
-let lang = "fr", convs = [], current = null, busy = false, theme = "auto";
+let lang = "fr", convs = [], current = null, busy = false, theme = "auto";   // busy: id of the conversation waiting for an answer
 
 // ---------- storage: this tab only; the page works without it ----------
 function save() { try { sessionStorage.setItem(STORE, JSON.stringify({ lang, current, convs })); } catch (_) {} }
@@ -504,8 +311,8 @@ const conv = () => convs.find((c) => c.id === current) || null;
 function setTheme(m) {
   theme = THEMES.includes(m) ? m : "auto";
   if (theme === "auto") document.documentElement.removeAttribute("data-theme"); else document.documentElement.dataset.theme = theme;
-  $("#theme-label").textContent = T[lang].themes[theme];
-  $("#theme").setAttribute("aria-label", `${T[lang].theme}: ${T[lang].themes[theme]}`);
+  const label = `${T[lang].theme}${lang === "fr" ? " :" : ":"} ${T[lang].themes[theme]}`;
+  $("#theme-label").textContent = label; $("#theme").setAttribute("aria-label", label);
   try { localStorage.setItem(THEME, theme); } catch (_) {}
 }
 
@@ -529,115 +336,229 @@ function md(text) {
   close(-1); flush();
   return html;
 }
-const eurlex = (ref) => `https://eur-lex.europa.eu/legal-content/${lang.toUpperCase()}/TXT/?uri=CELEX:${/^AI Act/i.test(ref) ? CELEX.AIA : CELEX.GDPR}`;
 
-// ---------- rendering ----------
-function renderUser(text) {
+// ---------- the law ----------
+// References are stored in one form ("GDPR Art. 33(1)"); they are shown in the visitor's language.
+function refName(ref) {
+  const fr = lang === "fr";
+  return String(ref || "").replace(/^GDPR/, fr ? "RGPD" : "GDPR").replace(/^AI Act/, fr ? "Règlement IA" : "AI Act")
+    .replace("Art.", fr ? "article" : "Article").replace("Recital", fr ? "considérant" : "Recital").replace("Annex", fr ? "annexe" : "Annex");
+}
+const whole = (id) => id.split(".").slice(0, 3).join(".");   // "aiact.en.art50.1" -> "aiact.en.art50"
+function eurlex(id) {
+  const [doc, l, node] = id.split(".");
+  return `https://eur-lex.europa.eu/legal-content/${l.toUpperCase()}/TXT/?uri=CELEX:${CELEX[doc]}#${node.replace(/^(art|rct|anx)/, "$1_")}`;
+}
+
+// Where the verified words are in the official paragraph. Same rules as copilot/verify.py (case, typographic quotes and
+// hyphens), ignoring spaces; each kept character remembers its position, so the original text is what gets marked.
+const SAME = { "’": "'", "‘": "'", "`": "'", "“": '"', "”": '"', "«": '"', "»": '"', "‐": "-", "‑": "-", "‒": "-", "−": "-" };
+function squash(text) {
+  let out = ""; const at = [];
+  for (let i = 0; i < text.length; i++) if (!/\s/.test(text[i])) for (const x of (SAME[text[i]] || text[i]).toLowerCase()) { out += x; at.push(i); }
+  return { out, at };
+}
+function spans(text, quote) {
+  const hay = squash(text), found = [];
+  let from = 0;
+  for (const frag of quote.split("…")) {
+    const needle = squash(frag).out.replace(/^[.;,:"']+|[.;,:"']+$/g, "");
+    if (!needle) continue;
+    const i = hay.out.indexOf(needle, from);
+    if (i < 0) return null;
+    from = i + needle.length;
+    found.push([hay.at[i], hay.at[from - 1] + 1]);
+  }
+  return found;
+}
+function markup(text, all) {
+  let html = "", pos = 0;
+  for (const [a, b] of all.sort((x, y) => x[0] - y[0])) if (b > pos) { const s = Math.max(a, pos); html += `${esc(text.slice(pos, s))}<mark>${esc(text.slice(s, b))}</mark>`; pos = b; }
+  return html + esc(text.slice(pos));
+}
+
+const provisions = new Map();
+async function provision(id) {
+  const key = whole(id);
+  if (!provisions.has(key)) {
+    const r = await fetch(`/api/provision/${encodeURIComponent(id)}`);
+    if (!r.ok) throw new Error(r.status);
+    provisions.set(key, await r.json());
+  }
+  return provisions.get(key);
+}
+
+let opener = null, ticket = 0;
+const collapse = () => document.querySelectorAll('#thread [aria-expanded="true"]').forEach((b) => b.setAttribute("aria-expanded", "false"));
+function sheet(kicker, title, body) {
+  $("#sheet").innerHTML = `<header><div><span>${esc(kicker)}</span><button type="button" id="close">${T[lang].close}</button></div>${title ? `<h2>${esc(title)}</h2>` : ""}</header><div class="body">${body}</div>`;
+  $("#close").addEventListener("click", closeLaw);
+  $("#law").scrollTop = 0;
+}
+function openLaw(btn) {
+  if (btn) { collapse(); opener = btn; btn.setAttribute("aria-expanded", "true"); }
+  $("#app").classList.add("open"); $("#law").inert = false;
+  $("#chat").inert = narrow();
+}
+function closeLaw() {
+  if (!$("#app").classList.contains("open")) return;
+  const inside = $("#law").contains(document.activeElement) || narrow();
+  ticket++;
+  $("#app").classList.remove("open"); $("#chat").inert = false;
+  collapse();
+  if (inside) (opener?.isConnected ? opener : $("#q")).focus({ preventScroll: true });
+  $("#law").inert = true;
+}
+
+// Open the provision of passage `id`, with every quotation the answer took from it marked.
+async function showLaw(d, id, btn, quote, focus = true) {
+  const t = T[lang], mine = ++ticket;
+  const cites = (d.citations || []).filter((c) => whole(c.chunk_id) === whole(id)).map((c) => ({ id: c.chunk_id, quote: c.quote }));
+  if (quote) cites.push({ id, quote });
+  const src = (d.sources || []).find((s) => s.chunk_id === id), name = refName((src?.ref || "").replace(/\(\d+\)$/, ""));
+  const link = `<p><a href="${eurlex(id)}" target="_blank" rel="noopener">${t.open}</a></p>`;
+  if (!provisions.has(whole(id))) sheet(name, "", `<p>${t.loading}</p>`);
+  openLaw(btn);
+  if (focus) $("#law").focus({ preventScroll: true });
+  let p;
+  try { p = await provision(id); } catch (_) {
+    if (mine === ticket) sheet(name, "", `<p>${cites.length ? t.lawError : t.netError}</p>${cites.map((c) => `<p class="extract">${esc(c.quote)}</p>`).join("")}${link}`);
+    return;
+  }
+  if (mine !== ticket) return;   // another passage was opened, or the panel closed, while this one loaded
+  const numbered = p.kind === "article" && p.parts.some((x) => x.paragraph);
+  const lost = [];
+  let last = null;
+  const parts = p.parts.map((x) => {
+    const found = [];
+    for (const c of cites) if (c.id === x.chunk_id) { const s = spans(x.text, c.quote); if (s) found.push(...s); else lost.push(c.quote); }
+    const n = numbered && x.paragraph !== last ? x.paragraph : "";
+    last = x.paragraph;
+    // The number is shown in the margin, so it is not repeated at the start of the paragraph.
+    const lead = n ? (x.text.match(new RegExp(`^${n}\\.\\s+`)) || [""])[0].length : 0;
+    const html = markup(x.text.slice(lead), found.map(([a, b]) => [Math.max(0, a - lead), b - lead]));
+    return `<div class="part${found.length ? " hit" : ""}" data-id="${esc(x.chunk_id)}"><i>${n}</i><div>${html}</div></div>`;
+  }).join("");
+  sheet(name, (p.title || "").replace(/`$/, ""), `<div class="${numbered ? "" : "flat"}" lang="${esc(p.lang)}">${lost.map((x) => `<h3>${t.quoteIs}</h3><p class="extract">${esc(x)}</p>`).join("")}${parts}</div>${link}`);
+  const at = $(`#sheet [data-id="${CSS.escape(id)}"]`), first = at?.querySelector("mark") || at;
+  if (first && !lost.length) $("#law").scrollTop = first.getBoundingClientRect().top - $("#sheet header").getBoundingClientRect().bottom - 26;
+}
+
+// Everything the model was given for this answer, and the quotations the checker refused.
+function showRead(d, btn) {
+  const t = T[lang], groups = new Map(), quoted = new Map((d.citations || []).map((c) => [whole(c.chunk_id), c.chunk_id]));
+  for (const s of d.sources || []) if (!groups.has(whole(s.chunk_id))) groups.set(whole(s.chunk_id), s);
+  const title = (h) => { const i = h.indexOf(": "); return i < 0 ? "" : h.slice(i + 2).replace(/`$/, ""); };
+  ticket++;
+  sheet(t.read((d.sources || []).length), t.consulted, [...groups].map(([key, s]) =>
+    `<button type="button" class="row" data-id="${esc(quoted.get(key) || s.chunk_id)}"><div>${esc(refName(s.ref.replace(/\(\d+\)$/, "")))}<span>${esc(title(s.header))}</span></div>${quoted.has(key) ? `<em>${t.quoted}</em>` : ""}</button>`).join("")
+    + ((d.rejected || []).length ? `<h3>${t.rejected}</h3>${d.rejected.map((c) => `<div class="rej"><b>${esc(refName(c.ref || c.label))}</b>: ${esc(t.reasons[c.reason] || c.reason)}<p>${esc(c.quote)}</p></div>`).join("")}` : ""));
+  $("#sheet").querySelectorAll(".row").forEach((b) => b.addEventListener("click", () => showLaw(d, b.dataset.id, null)));
+  openLaw(btn); $("#law").focus({ preventScroll: true });
+}
+
+// ---------- messages ----------
+function userMsg(text) {
   const el = document.createElement("div");
   el.className = "u"; el.textContent = text;
   return el;
 }
 
-// o.last: this is the latest message of the conversation (it gets the follow-up shortcuts, or "try again").
-function renderAssistant(d, o = {}) {
-  const t = T[lang], st = d.status || "error";
-  const cites = d.citations || [], rej = d.rejected || [], srcs = d.sources || [];
-  const wrap = document.createDocumentFragment();
-  const el = document.createElement("article");
-  el.className = "a";
-  // One row per provision, whatever the number of quotations taken from it.
-  const groups = [];
-  for (const c of cites) {
-    const g = groups.find((x) => x.ref === c.ref);
-    if (g) { if (!g.quotes.includes(c.quote)) g.quotes.push(c.quote); } else groups.push({ ref: c.ref, quotes: [c.quote] });
-  }
-  // "GDPR — Article 33: Notification of a personal data breach…" -> the title after the colon.
-  const title = (ref) => { const h = (srcs.find((s) => s.ref === ref) || {}).header || ""; return h.includes(": ") ? h.slice(h.indexOf(": ") + 2) : h; };
-  const link = (ref) => `<a href="${eurlex(ref)}" target="_blank" rel="noopener">${t.open}${icon("i-out")}</a>`;
-  const sub = (t.verdict[st] || t.verdict.error)(cites.length, rej.length);
-  const retry = st === "error" && o.last && o.retry;
+function answerMsg(d, retry) {
+  const t = T[lang], st = d.status || "error", cites = d.citations || [], srcs = d.sources || [], rej = d.rejected || [];
+  const good = ["verified", "partially_verified"].includes(st), verdict = (t.verdict[st] || t.verdict.error)(cites.length, rej.length);
+  const el = document.createElement("article"), l = esc(d.lang || lang);
+  const chips = [];   // one per provision, whatever the number of quotations taken from it
+  for (const c of cites) if (!chips.some((x) => x.ref === c.ref)) chips.push(c);
+  const chip = (id, ref, k = "") => `<button type="button" class="chip" aria-expanded="false" aria-controls="law" data-id="${esc(id)}" data-k="${k}">${esc(refName(ref))}</button>`;
+  const extract = (x, k) => {
+    const s = srcs.find((y) => y.ref === x.ref && y.header === x.header);
+    return `<p class="extract" lang="${l}">${esc(x.text)}</p>${s ? chip(s.chunk_id, x.ref, k) : `<b>${esc(refName(x.ref))}</b>`}`;
+  };
   el.innerHTML = `
-    <header class="verdict v-${esc(st)}"><span class="v-ico">${icon(ICON[st] || "i-alert")}</span><div><b>${esc(t.status[st] || st)}</b><span>${esc(sub)}</span></div></header>
-    <div class="a-body">
-      ${d.standalone_question ? `<div class="interp"><b>${t.interp}</b> ${esc(d.standalone_question)}</div>` : ""}
-      ${(d.redactions || []).length ? `<div class="redact">${icon("i-lock", "i")}${t.redacted} ${d.redactions.map((c) => esc(t.cats[c] || c)).join(", ")}</div>` : ""}
-      <div class="md">${md(d.answer)}</div>
-    </div>
-    ${groups.length ? `<section class="cites"><h4>${t.cited} (${groups.length})</h4>${groups.map((g, i) => `
-      <details class="cite"${i === 0 ? " open" : ""}><summary><span class="ref">${esc(g.ref)}</span><span class="hdr">${esc(title(g.ref))}</span>${icon("i-chev", "chev")}</summary>
-        <div class="cite-body">${g.quotes.map((x) => `<q>${esc(x)}</q>`).join("")}${link(g.ref)}</div></details>`).join("")}</section>` : ""}
-    ${(d.extracts || []).length ? `<section class="extracts"><h4>${t.extractsTitle}</h4>${d.extracts.map((x, i) => `
-      <details class="cite"${i === 0 ? " open" : ""}><summary><span class="ref">${esc(x.ref)}</span><span class="hdr">${esc(x.header)}</span>${icon("i-chev", "chev")}</summary>
-        <div class="cite-body plain"><q>${esc(x.text)}</q>${link(x.ref)}</div></details>`).join("")}</section>` : ""}
-    <footer class="meta">
-      ${retry ? `<button type="button" class="act primary retry">${icon("i-retry")}${t.retry}</button>` : ""}
-      ${srcs.length || rej.length ? `<button type="button" class="act more" aria-expanded="false">${icon("i-list")}${t.details}${srcs.length ? ` (${srcs.length})` : ""}</button>` : ""}
-      <span class="grow"></span>
-      <button type="button" class="act copy">${icon("i-copy")}<span>${t.copy}</span></button>
-    </footer>
-    <div class="details" hidden>
-      ${srcs.length ? `<h4>${t.consulted} (${srcs.length})</h4>${srcs.map((s) => `<div class="row"><span class="lbl">${esc(s.label)}</span><span>${esc(s.ref)} · ${esc(s.header)}</span></div>`).join("")}` : ""}
-      ${rej.length ? `<h4>${t.rejected} (${rej.length})</h4>${rej.map((c) => `<div class="rej"><b>${esc(c.ref || c.label)}</b> · ${esc(c.reason)} — ${esc(c.quote)}</div>`).join("")}` : ""}
-    </div>`;
-  el.querySelector(".more")?.addEventListener("click", (e) => {
-    const p = el.querySelector(".details"); p.hidden = !p.hidden; e.currentTarget.setAttribute("aria-expanded", String(!p.hidden));
-  });
-  el.querySelector(".retry")?.addEventListener("click", o.retry);
+    ${d.standalone_question ? `<p class="side">${t.interp} ${esc(d.standalone_question)}</p>` : ""}
+    ${(d.redactions || []).length ? `<p class="side">${t.redacted} <b>${d.redactions.map((c) => esc(t.cats[c] || c)).join(", ")}</b></p>` : ""}
+    ${good ? "" : `<p class="side${["error", "unverified"].includes(st) ? " bad" : ""}"><b>${esc(t.status[st] || st)}.</b> ${esc(verdict)}.</p>`}
+    <div class="md" lang="${l}">${md(d.answer)}</div>
+    ${(d.extracts || []).map(extract).join("")}
+    <div class="foot">${chips.map((c) => chip(c.chunk_id, c.ref)).join("")}${good ? `<span>${esc(verdict)}</span>` : ""}
+      <div class="acts">${retry ? `<button type="button" class="retry">${t.retry}</button>` : ""}${srcs.length ? `<button type="button" class="read" aria-expanded="false" aria-controls="law">${t.read(srcs.length)}</button>` : ""}<button type="button" class="copy">${t.copy}</button></div></div>`;
+  el.querySelectorAll(".chip").forEach((b) => b.addEventListener("click", () =>
+    showLaw(d, b.dataset.id, b, b.dataset.k && d.extracts[b.dataset.k].text.replace(/\s*\[…\]$/, ""))));
+  el.querySelector(".read")?.addEventListener("click", (e) => showRead(d, e.currentTarget));
+  el.querySelector(".retry")?.addEventListener("click", retry);
   el.querySelector(".copy").addEventListener("click", (e) => {
-    const span = e.currentTarget.querySelector("span");
-    navigator.clipboard?.writeText(`${d.answer}\n\n${cites.map((c) => `${c.ref}: « ${c.quote} »`).join("\n")}`)
-      .then(() => { span.textContent = T[lang].copied; setTimeout(() => (span.textContent = T[lang].copy), 1500); }).catch(() => {});
+    const b = e.currentTarget;
+    navigator.clipboard?.writeText(`${d.answer}\n\n${cites.map((c) => `${refName(c.ref)}: « ${c.quote} »`).join("\n")}`.trim())
+      .then(() => { b.textContent = T[lang].copied; setTimeout(() => (b.textContent = T[lang].copy), 1500); }).catch(() => {});
   });
-  wrap.appendChild(el);
-  if (o.last && !busy && ["verified", "partially_verified"].includes(st)) {
-    const f = document.createElement("div");
-    f.className = "follow";
-    f.innerHTML = `<span>${t.followTitle}</span>${t.followups.map((x) => `<button type="button">${esc(x)}</button>`).join("")}`;
-    f.querySelectorAll("button").forEach((b) => b.addEventListener("click", () => ask(b.textContent)));
-    wrap.appendChild(f);
-  }
-  return wrap;
+  return el;
 }
 
-function renderSide() {
+function followUps(c) {
+  if (busy || !["verified", "partially_verified"].includes(c.thread.at(-1)?.data?.status)) return null;
+  const asked = c.thread.filter((m) => m.role === "user").map((m) => m.text), left = T[lang].followups.filter((x) => !asked.includes(x));
+  if (!left.length) return null;
+  const f = document.createElement("div");
+  f.className = "pills follow"; f.setAttribute("role", "group"); f.setAttribute("aria-label", T[lang].followTitle);
+  f.innerHTML = left.map((x) => `<button type="button">${esc(x)}</button>`).join("");
+  f.querySelectorAll("button").forEach((b) => b.addEventListener("click", () => ask(b.textContent)));
+  return f;
+}
+
+// Message i of conversation c. "Try again" drops the failed exchange and asks the same question once more.
+function message(c, i) {
+  const m = c.thread[i];
+  if (m.role === "user") return userMsg(m.text);
+  const prev = c.thread[i - 1], failed = m.data.status === "error" && i === c.thread.length - 1 && prev?.role === "user";
+  return answerMsg(m.data, failed ? () => { if (busy) return; c.thread.splice(i - 1, 2); save(); render(); ask(prev.text); } : null);
+}
+function waiting() {
+  const el = document.createElement("div");
+  el.className = "wait"; el.innerHTML = `<span>${T[lang].thinking}</span>`;
+  return el;
+}
+
+function renderMenu() {
   const box = $("#convs"), t = T[lang];
-  if (!convs.length) { box.innerHTML = `<div class="empty-convs">${t.noConvs}</div>`; return; }
-  box.innerHTML = "";
+  box.innerHTML = convs.length ? "" : `<p class="note">${t.noConvs}</p>`;
   for (const c of [...convs].sort((a, b) => b.updated - a.updated)) {
     const row = document.createElement("div");
     row.className = "conv" + (c.id === current ? " active" : "");
-    row.innerHTML = `<button type="button" class="open"></button><button type="button" class="del" aria-label="${t.del}">${icon("i-x")}</button>`;
-    row.querySelector(".open").textContent = c.title || t.untitled;
-    row.querySelector(".open").addEventListener("click", () => { current = c.id; save(); render(); closeMobile(); });
+    row.innerHTML = `<button type="button" class="pick"></button><button type="button" class="del"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7L7 17"/></svg></button>`;
+    row.querySelector(".pick").textContent = c.title || t.untitled;
+    row.querySelector(".del").setAttribute("aria-label", `${t.del}: ${c.title || t.untitled}`);
+    row.querySelector(".pick").addEventListener("click", () => { current = c.id; save(); closeLaw(); render(); $("#menu").hidePopover(); });
     row.querySelector(".del").addEventListener("click", () => {
-      convs = convs.filter((x) => x.id !== c.id); if (current === c.id) current = null; save(); render();
+      convs = convs.filter((x) => x.id !== c.id);
+      if (current === c.id) { current = null; closeLaw(); render(); } else renderMenu();
+      save();
     });
     box.appendChild(row);
   }
 }
-
+function frame() {   // what depends on whether a conversation is open
+  const c = conv(), t = T[lang], empty = !c || !c.thread.length;
+  $("#home").hidden = !empty; $("#thread").hidden = empty; $("#new-chat").hidden = empty;
+  $("#q").placeholder = empty ? (narrow() ? t.placeholderShort : t.placeholder) : t.placeholderFollow;   // the long example wraps on a phone
+  renderMenu();
+}
 function render() {
-  const c = conv(), t = T[lang];
-  const empty = !c || !c.thread.length;
-  $("#home").hidden = !empty; $("#thread").hidden = empty;
-  (empty ? $("#home-dock") : $("#bottom-dock")).prepend($("#form"));   // composer in the page on home, docked in a conversation
-  $("#bottom-dock").hidden = empty;
-  $("#conv-title").textContent = empty ? "" : (c.title || t.untitled);
-  $("#q").placeholder = empty ? (narrow() ? t.placeholderShort : t.placeholder) : t.placeholderFollow;   // the long example wraps and is cut on a phone
-  const th = $("#thread"); th.innerHTML = "";
-  if (!empty) c.thread.forEach((m, i) => {
-    const last = i === c.thread.length - 1;
-    // "Try again" drops the failed exchange and asks the same question once more.
-    const retry = () => { const prev = c.thread[i - 1]; if (!prev || prev.role !== "user") return; c.thread.splice(i - 1, 2); save(); ask(prev.text); };
-    th.appendChild(m.role === "user" ? renderUser(m.text) : renderAssistant(m.data, { last, retry }));
-  });
-  renderSide();
+  const c = conv(), th = $("#thread");
+  frame();
+  th.innerHTML = "";
+  if (!c) return;
+  c.thread.forEach((_, i) => th.appendChild(message(c, i)));
+  if (busy === c.id) th.appendChild(waiting());
+  const f = followUps(c); if (f) th.appendChild(f);
+  showLatest("auto");
 }
 
 // A long answer must start at its beginning: bring the question it answers to the top, not the end of the page.
-function showLatest() {
-  const us = $("#thread").querySelectorAll(".u");
-  if (us.length) us[us.length - 1].scrollIntoView({ block: "start" }); else $("#scroll").scrollTop = 0;
+function showLatest(behavior) {
+  const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const u = [...$("#thread").querySelectorAll(".u")].at(-1);
+  if (u) $("#scroll").scrollTo({ top: u.offsetTop - 14, behavior: calm ? "auto" : behavior });
 }
 
 function setLang(l) {
@@ -646,13 +567,11 @@ function setLang(l) {
   const t = T[l];
   document.querySelectorAll("[data-i18n]").forEach((e) => (e.textContent = t[e.dataset.i18n]));
   document.querySelectorAll("[data-i18n-label]").forEach((e) => e.setAttribute("aria-label", t[e.dataset.i18nLabel]));
-  document.querySelectorAll(".seg button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.lang === l)));
-  $("#disclosure").textContent = t.disclosure;
-  $("#doc-gdpr").href = `https://eur-lex.europa.eu/legal-content/${l.toUpperCase()}/TXT/?uri=CELEX:${CELEX.GDPR}`;
-  $("#doc-aia").href = `https://eur-lex.europa.eu/legal-content/${l.toUpperCase()}/TXT/?uri=CELEX:${CELEX.AIA}`;
-  $("#chips").innerHTML = t.suggestions.map(([cat, label, q]) => `<button type="button" class="chip" data-q="${esc(q)}"><small>${esc(cat)}</small><span>${esc(label)}</span>${icon("i-out")}</button>`).join("");
-  $("#chips").querySelectorAll(".chip").forEach((b) => b.addEventListener("click", () => ask(b.dataset.q)));
-  setTheme(theme);
+  document.querySelectorAll("[data-lang]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.lang === l)));
+  for (const [id, celex] of [["#doc-gdpr", CELEX.gdpr], ["#doc-aia", CELEX.aiact]]) $(id).href = `https://eur-lex.europa.eu/legal-content/${l.toUpperCase()}/TXT/?uri=CELEX:${celex}`;
+  $("#examples").innerHTML = t.suggestions.map(([label, full]) => `<button type="button" data-q="${esc(full)}">${esc(label)}</button>`).join("");
+  $("#examples").querySelectorAll("button").forEach((b) => b.addEventListener("click", () => ask(b.dataset.q)));
+  setTheme(theme); closeLaw();
   render(); save();
 }
 
@@ -674,25 +593,21 @@ function history(thread) {
 async function ask(text) {
   text = (text || "").trim();
   if (busy || text.length < 2) return;
-  busy = true; $("#send").disabled = true;
   let c = conv();
   if (!c) {
     c = { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), title: text.slice(0, 60), updated: Date.now(), thread: [] };
     convs.push(c); current = c.id;
   }
-  const hist = history(c.thread);
+  busy = c.id; $("#send").disabled = true;
+  const hist = history(c.thread), th = $("#thread");
+  // New messages are appended, so a screen reader announces them alone and the earlier ones stay still.
+  const add = (el) => { el.classList.add("new"); th.appendChild(el); };
   c.thread.push({ role: "user", text }); c.updated = Date.now(); save();
-  render();
-  const pending = document.createElement("div");
-  pending.className = "pending";
-  pending.innerHTML = `<ol class="steps">${T[lang].thinking.map((s, k) => `<li class="${k ? "" : "on"}"><span class="dot">${icon("i-check")}</span>${esc(s)}</li>`).join("")}</ol>
-    <div class="skel" aria-hidden="true"><i></i><i></i><i></i></div>`;
-  $("#thread").appendChild(pending); showLatest();
-  let i = 0;
-  const timer = setInterval(() => {
-    i = Math.min(i + 1, 2);
-    pending.querySelectorAll(".steps li").forEach((li, k) => (li.className = k < i ? "done" : k === i ? "on" : ""));
-  }, 2600);
+  if (c.thread.length === 1) th.innerHTML = "";
+  frame();
+  th.querySelector(".follow")?.remove();
+  add(userMsg(text)); add(waiting());
+  showLatest("smooth");
   let data;
   try {
     const r = await fetch("/api/ask", { method: "POST", headers: { "Content-Type": "application/json" },
@@ -701,46 +616,34 @@ async function ask(text) {
     data = r.ok ? body : { status: "error", answer: typeof body.detail === "string" ? body.detail : T[lang].netError };
   } catch (_) {
     data = { status: "error", answer: T[lang].netError };
-  } finally {
-    clearInterval(timer);
   }
-  c.thread.push({ role: "assistant", data }); c.updated = Date.now(); save();
-  busy = false;
-  render(); showLatest();
-  $("#send").disabled = $("#q").value.trim().length < 2;
-  if (!touch()) $("#q").focus({ preventScroll: true });   // on a phone, refocusing would open the keyboard over the answer
+  c.thread.push({ role: "assistant", data }); c.updated = Date.now(); busy = false; save();
+  $("#send").disabled = q.value.trim().length < 2;
+  if (current !== c.id) return renderMenu();   // the visitor moved to another conversation while waiting
+  th.querySelector(".wait")?.remove();
+  add(message(c, c.thread.length - 1));
+  const f = followUps(c); if (f) add(f);
+  renderMenu(); showLatest("smooth");
+  // The panel follows the conversation when it is already open beside it; it never opens by itself.
+  if ($("#app").classList.contains("open") && !narrow()) {
+    const b = [...th.querySelectorAll("article")].at(-1).querySelector(".chip");
+    if (b) b.dataset.k ? b.click() : showLaw(data, b.dataset.id, b, "", false); else closeLaw();
+  }
+  if (!touch()) q.focus({ preventScroll: true });   // on a phone, refocusing would open the keyboard over the answer
 }
 
 // ---------- composer & chrome ----------
 const q = $("#q");
-function grow() { q.style.height = "auto"; q.style.height = Math.min(q.scrollHeight, 200) + "px"; }
-q.addEventListener("input", () => { grow(); $("#send").disabled = busy || q.value.trim().length < 2; });
-const touch = () => matchMedia("(pointer: coarse)").matches;
+function grow() { q.style.height = "auto"; q.style.height = Math.min(q.scrollHeight, 190) + "px"; }
+q.addEventListener("input", () => { grow(); $("#send").disabled = !!busy || q.value.trim().length < 2; });
 q.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); $("#form").requestSubmit(); } });
-$("#form").addEventListener("submit", (e) => { e.preventDefault(); const v = q.value; q.value = ""; grow(); if (touch()) q.blur(); ask(v); });
-const newChat = () => { current = null; save(); render(); closeMobile(); if (!touch()) q.focus(); };
-$("#new-chat").addEventListener("click", newChat);
-$("#new-chat-bar").addEventListener("click", newChat);
+$("#form").addEventListener("submit", (e) => { e.preventDefault(); if (busy || q.value.trim().length < 2) return; const v = q.value; q.value = ""; grow(); if (touch()) q.blur(); ask(v); });
+$("#new-chat").addEventListener("click", () => { current = null; save(); closeLaw(); render(); if (!touch()) q.focus(); });
 $("#theme").addEventListener("click", () => setTheme(THEMES[(THEMES.indexOf(theme) + 1) % THEMES.length]));
-document.querySelectorAll(".seg button").forEach((b) => b.addEventListener("click", () => setLang(b.dataset.lang)));
-const narrow = () => matchMedia("(max-width: 860px)").matches;
-function openMobile() { $("#app").classList.add("mobile-open"); $("#side").removeAttribute("inert"); $("#collapse").focus(); }
-function closeMobile() {
-  const wasOpen = $("#app").classList.contains("mobile-open");
-  $("#app").classList.remove("mobile-open");
-  if (narrow()) $("#side").setAttribute("inert", ""); else $("#side").removeAttribute("inert");   // closed drawer: out of the tab order
-  if (wasOpen) $("#expand").focus({ preventScroll: true });
-}
-$("#collapse").addEventListener("click", () => narrow() ? closeMobile() : $("#app").classList.add("collapsed"));
-$("#expand").addEventListener("click", () => narrow() ? openMobile() : $("#app").classList.remove("collapsed"));
-$("#scrim").addEventListener("click", closeMobile);
-document.addEventListener("keydown", (e) => { if (e.key === "Escape" && $("#app").classList.contains("mobile-open")) closeMobile(); });
-matchMedia("(max-width: 860px)").addEventListener("change", closeMobile);
-// Swipe the drawer to the left to close it.
-let swipeX = null;
-$("#side").addEventListener("touchstart", (e) => { swipeX = e.touches[0].clientX; }, { passive: true });
-$("#side").addEventListener("touchend", (e) => { if (swipeX !== null && swipeX - e.changedTouches[0].clientX > 60) closeMobile(); swipeX = null; }, { passive: true });
-closeMobile();
+document.querySelectorAll("[data-lang]").forEach((b) => b.addEventListener("click", () => { if (b.dataset.lang !== lang) setLang(b.dataset.lang); }));
+$("#scrim").addEventListener("click", closeLaw);
+document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !$("#menu").matches(":popover-open")) closeLaw(); });
+matchMedia("(max-width: 860px)").addEventListener("change", () => { $("#chat").inert = narrow() && $("#app").classList.contains("open"); frame(); });
 
 try { theme = localStorage.getItem(THEME) || "auto"; } catch (_) {}
 setLang(load() || (navigator.language?.startsWith("fr") ? "fr" : "en"));
