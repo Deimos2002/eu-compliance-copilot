@@ -8,7 +8,7 @@ import httpx
 import pytest
 
 from copilot import dates
-from copilot.answer import answer_question, is_yes_no, without_false_verdict
+from copilot.answer import answer_question, is_yes_no, without_bracket_refs, without_false_verdict
 from copilot.config import CHUNKS
 from copilot.ingest import eurlex
 from copilot.llm import FakeLLM
@@ -133,6 +133,20 @@ def test_trailing_citations_label_is_dropped(index):
     # gpt-5-mini ended its answer with "Citations:", and every quotation was then pasted into the prose.
     res, _ = _ask(index, "Deployers must follow the instructions for use from 2 December 2027 (Annex III).\n\nCitations:")
     assert res.status == "verified" and res.answer.endswith("(Annex III).") and "«" not in res.answer
+
+
+def test_quotes_of_the_amendment_note_are_dropped(index):
+    # gpt-5-mini, 2026-12-09: cited the AMENDMENTS note (our summary, not law) next to Art. 113.
+    answer = ("Deployers must follow the instructions for use from 2 December 2027 (postponed from 2 August 2026) "
+              "(Art. 26(1); AMENDMENTS).")
+    llm = FakeLLM(lambda m: json.dumps({"status": "answered", "answer": answer, "citations": [
+        {"source": "S1", "quote": QUOTE26},
+        {"source": "AMENDMENTS", "quote": "apply from 2 December 2027 (before the amendment: 2 August 2026)."}]}))
+    res = answer_question("What must deployers of high-risk AI systems do?", index=index, llm=llm, lang="en",
+                          full_articles=False, expand_opening=False)
+    assert res.status == "verified" and not res.rejected
+    assert res.answer.endswith("(postponed from 2 August 2026).") and "AMENDMENTS" not in res.answer
+    assert without_bracket_refs("They were postponed. (Art. 113).") == "They were postponed."
 
 
 def test_gdpr_answer_gets_no_ai_act_dates():

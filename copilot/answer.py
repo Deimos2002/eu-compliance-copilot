@@ -70,8 +70,9 @@ Rules:
 - AI Act dates: the date from which a rule applies is set by Article 113 (as amended), which is among the sources
   for AI Act questions; say it whenever you state an AI Act obligation. Article 111 only covers systems already
   on the market: never present it as the start date. Give only the dates of the obligations asked about.
-- An AMENDMENTS note may follow the sources. It is context, not a source: use it to say what changed (e.g.
-  that a date was postponed and from which date), never quote it, and cite Article 113 for the dates.
+- An AMENDMENTS note may follow the sources. It is context, not a source: never quote it, and cite Article 113
+  for the dates. When you say a date the question asks about was moved, give the old date for each moved date,
+  e.g. "from 2 December 2027 (postponed from 2 August 2026)".
 - For fines, find the paragraph whose list of articles covers the provision asked about (a range such as
   "25 to 39" includes 33) and give that tier only. Do not restate general principles the question did not ask.
 - Brevity never removes an item: name every case, condition, exception or list item in a few words. Never answer
@@ -300,6 +301,8 @@ def with_application_dates(hits: list, by_id: dict) -> list:
 _YES_NO = re.compile(r"(?:and |so |but |et |mais |alors )?(?:do|does|did|is|are|was|were|can|could|should|shall|"
                      r"must|may|might|will|would|has|have|had|am|est-ce|y a-t-il|\w+-(?:t-)?(?:il|elle|ils|elles|on|"
                      r"je|tu|nous|vous))\b", re.I)
+NOTE = "AMENDMENTS"
+_NOTE_REF = re.compile(r";\s*AMENDMENTS\b|\bAMENDMENTS;\s*|\s*\(AMENDMENTS\)")
 # A bare "Citations:" closing the answer (gpt-5-mini) is a heading for the quotation cards, not a list to fill in.
 _TRAILING_LABEL = re.compile(r"\n+\s*(?:citations?|sources?|quotations?|quotes|r[ée]f[ée]rences?|extraits?)\s*:?\s*$", re.I)
 _VERDICT = re.compile(r"\s*(?:yes|no|oui|non)\s*[.,!:;—–-]\s*", re.I)
@@ -517,10 +520,13 @@ def _answer_question(question: str, *, index, llm: LLM, lang: str | None, k: int
     res.model = comp.model
     res.usage = {"input_tokens": comp.input_tokens, "output_tokens": comp.output_tokens, "latency_s": comp.latency_s, "cached": comp.cached}
 
-    checks = check_citations(data.get("citations") or [], labels)
+    # The AMENDMENTS note is our own summary, not law: a quote of it is dropped, not counted against the answer.
+    cited = [c for c in data.get("citations") or [] if str(c.get("source", "")).strip().upper() != NOTE]
+    checks = check_citations(cited, labels)
     res.citations = [{"label": c.label, "chunk_id": c.chunk_id, "ref": c.ref, "quote": c.quote} for c in checks if c.valid]
     res.rejected = [{"label": c.label, "ref": c.ref, "quote": c.quote, "reason": c.reason} for c in checks if not c.valid]
     answer = _TRAILING_LABEL.sub("", without_false_verdict(answer_text(data), question))
+    answer = _NOTE_REF.sub("", answer)
 
     if data.get("status") == "insufficient_sources":
         # Nothing was answered, so nothing is cited: quoting unrelated provisions under a refusal misleads.
@@ -588,7 +594,8 @@ def without_bracket_refs(text: str) -> str:
             continue
         out.append(text[i:m.start()])
         i = j + 1
-    return re.sub(r"[ \t]+([.,;:])", r"\1", "".join(out) + text[i:])
+    text = re.sub(r"[ \t]+([.,;:])", r"\1", "".join(out) + text[i:])
+    return re.sub(r"(?<![.])([.!?])\.(?!\.)", r"\1", text)  # "...systems). (Art. 113)." left a second full stop
 
 
 def with_quoted_list(answer: str, citations: list[dict]) -> str:
