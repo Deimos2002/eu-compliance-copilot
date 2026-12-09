@@ -143,7 +143,9 @@ TOPICS = {
     "literacy": r"literacy|maitrise de l.?ia|\bart(?:icle)?\.? ?4\b(?!\.\d)|\btrain\w* (?:\w+ ){0,3}staff|\bform\w* (?:\w+ ){0,3}personnel",
     "prohibited": r"prohibit|interdi",
     "gpai": r"general[- ]purpose ai|\bgpai\b|d.?ia a usage general",
-    "transparency": r"transparen|article 50\b|art\. ?50\b|synthetic|deep ?fake|chatbot|hypertrucage|contenus? de synthese",
+    "transparency": r"transparen|article 50\b|art\. ?50\b|synthetic|deep ?fake|chatbot|hypertrucage|contenus? de synthese|"
+                    r"interact\w* (?:directly )?with (?:natural persons|an ai)|"
+                    r"interag\w* (?:directement )?avec (?:des personnes physiques|un systeme d.?ia)",
     "penalties": r"penalt|\bfines?\b|sanction|amendes?\b",
     "entry_into_force": r"entry into force|entered into force|entre(?:ra)? en vigueur",
     # Weakest: a sentence about chapters or the whole Regulation restates Art. 113 (see topics_of).
@@ -170,6 +172,7 @@ _DATE = re.compile(
 _FROM_ENTRY = re.compile(r"(?:from|since|as from|a partir de|des|depuis)\s+(?:the |its |l.|son |sa )?"
                          r"(?:regulation.s |ai act.s )?(?:entry into force|entree en vigueur)")
 _SENTENCE = re.compile(r"(?<=[.;!?])\s+|\n+")
+_PAREN = re.compile(r"\([^()]*\)")
 _QUOTED = re.compile(r"«[^»]*»|“[^”]*”|\"[^\"\n]*\"")  # the law quoted verbatim is not a claim of the answer
 # A sentence saying a date was moved may name the old one ("postponed from 2 August 2026 to 2 December 2027").
 _SUPERSEDED_TALK = re.compile(r"origin|previous|initial|postpon|delay|defer|moved|pushed|instead|replac|amend|"
@@ -240,6 +243,8 @@ def check_answer(answer: str) -> list[DateIssue]:
         if _FROM_ENTRY.search(fold(sentence)):  # "applies from the entry into force": a date, not a topic
             dates.append(D(2024, 8, 1))
         topics = topics_of(_FROM_ENTRY.sub(" ", fold(sentence)))
+        if topics == {SCHEDULE}:  # "This obligation applies from ... (Chapters I and II ...)": an aside, not the subject
+            topics = topics_of(_PAREN.sub(" ", _FROM_ENTRY.sub(" ", fold(sentence))))
         seen |= topics - {SCHEDULE}
         topics = topics or set(seen)  # "This applies from ..." is about what the answer named before
         if not topics or topics == {SCHEDULE}:  # nothing to check, or a restatement of Art. 113's own schedule

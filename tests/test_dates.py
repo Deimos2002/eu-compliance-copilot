@@ -101,6 +101,14 @@ def test_table_quotes_are_in_the_ingested_text():
      "s'appliquent plus tôt: les chapitres I et II dès le 2 février 2025; le texte entier est applicable à partir "
      "du 2 août 2026, sauf exceptions indiquées à l'art.113.", None),
     ("Chapter III high-risk obligations under the Regulation apply from 2 August 2026.", "2026-08-02"),
+    # live site, 2026-12-09: Art. 50 (Chapter IV) dated by Art. 113(a); the aside about chapters is not the subject.
+    ("Yes. A chatbot must tell users that they are interacting with an AI system (AI Act Art. 50(1)). This "
+     "obligation applies from 2 February 2025 (Chapters I and II apply from that date).", "2025-02-02"),
+    ("Providers must ensure that people are informed they are interacting with an AI system. It applies from "
+     "2 February 2025 (Chapters I and II apply from that date).", "2025-02-02"),
+    ("Le fournisseur informe les personnes qu'elles interagissent avec un système d'IA, depuis le 2 février 2025.",
+     "2025-02-02"),
+    ("A chatbot must disclose that it is an AI. This applies from 2 August 2026 (Art. 113).", None),
 ])
 def test_check_answer(text, bad):
     assert [i.date for i in dates.check_answer(text)] == ([bad] if bad else [])
