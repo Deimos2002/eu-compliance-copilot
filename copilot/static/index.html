@@ -248,6 +248,8 @@ const T = {
     reasons: { unknown_source: "renvoie à un passage qui n'a pas été lu", quote_too_short: "trop courte pour être vérifiée", quote_not_in_source: "absente du texte officiel" }, retry: "Réessayer",
     thinking: "Lecture des textes officiels",
     consolidated: (d) => `version consolidée du ${d}`, published: "texte publié au Journal officiel",
+    grounding: { other_regulation: "Les citations sont conformes au texte officiel, mais aucune ne provient du règlement visé par la question : vérifiez la réponse dans ce règlement",
+                 recitals_only: "Les citations sont conformes au texte officiel, mais toutes proviennent de considérants, qui éclairent le règlement sans fixer d'obligations : vérifiez la réponse dans ses articles" },
     dateIssue: "Les citations sont conformes au texte officiel, mais une date de la réponse ne correspond pas aux dates d'application du règlement sur l'IA (article 113 modifié) : voir la correction ci-dessous",
     copy: "Copier", copied: "Copié", netError: "Le service ne répond pas. Réessayez dans un instant.", untitled: "Nouvelle conversation",
     theme: "Thème", themes: { auto: "Auto", light: "Clair", dark: "Sombre" },
@@ -285,6 +287,8 @@ const T = {
     reasons: { unknown_source: "points to a passage that was not read", quote_too_short: "too short to be checked", quote_not_in_source: "not in the official text" }, retry: "Try again",
     thinking: "Reading the official texts",
     consolidated: (d) => `consolidated text of ${d}`, published: "text as published in the Official Journal",
+    grounding: { other_regulation: "The quotations match the official text, but none comes from the regulation the question is about: check the answer against that regulation",
+                 recitals_only: "The quotations match the official text, but they all come from recitals, which explain the regulation without setting obligations: check the answer against its articles" },
     dateIssue: "The quotations match the official text, but a date in the answer does not match the AI Act's application dates (Article 113 as amended): see the correction below",
     copy: "Copy", copied: "Copied", netError: "The service is not responding. Please try again in a moment.", untitled: "New conversation",
     theme: "Theme", themes: { auto: "Auto", light: "Light", dark: "Dark" },
@@ -477,8 +481,9 @@ function userMsg(text) {
 
 function answerMsg(d, retry) {
   const t = T[lang], st = d.status || "error", cites = d.citations || [], srcs = d.sources || [], rej = d.rejected || [];
-  const good = ["verified", "partially_verified"].includes(st), dates = (d.date_issues || []).length > 0;
-  const verdict = dates ? t.dateIssue : (t.verdict[st] || t.verdict.error)(cites.length, rej.length);
+  const grounding = d.grounding_issue && t.grounding[d.grounding_issue];
+  const good = ["verified", "partially_verified"].includes(st), dates = (d.date_issues || []).length > 0 || !!grounding;
+  const verdict = grounding || (dates ? t.dateIssue : (t.verdict[st] || t.verdict.error)(cites.length, rej.length));
   for (const x of d.law || []) LAW[x.doc] = x;
   const el = document.createElement("article"), l = esc(d.lang || lang);
   const chips = [];   // one per provision, whatever the number of quotations taken from it

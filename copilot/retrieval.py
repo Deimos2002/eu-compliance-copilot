@@ -45,6 +45,21 @@ def tokenize(text: str) -> list[str]:
     return out
 
 
+# People describe a breach as an incident ("a hacker stole our database"); the GDPR only says "personal data
+# breach", so keyword search never reached Art. 33/34 (rank 29) and matched "database" in the AI Act instead.
+# Such questions get the two articles' titles added to the keyword query; vector search finds them by meaning.
+_BREACH = re.compile(r"\b(?:hack\w*|stole|stolen|steal\w*|theft|leak\w*|ransomware|cyber-?attack\w*|exfiltrat\w*|"
+                     r"phish\w*|pirat\w*|vol|vole[es]?|volee?s|fuite\w*|cyberattaque\w*|rancongiciel\w*)\b")
+BREACH_TERMS = {
+    "en": "personal data breach notification supervisory authority communication data subject",
+    "fr": "violation de données à caractère personnel notification autorité de contrôle communication personne concernée",
+}
+
+
+def expand_query(query: str, lang: str) -> str:
+    return f"{query} {BREACH_TERMS[lang]}" if lang in BREACH_TERMS and _BREACH.search(fold(query)) else query
+
+
 def detect_lang(text: str) -> str:
     toks = re.findall(r"[a-zà-ÿ']+", text.lower())
     fr = sum(t in {"le", "la", "les", "des", "du", "une", "est", "quels", "quelles", "pour", "données", "dans", "d'une", "qu'un"} for t in toks)
@@ -81,7 +96,7 @@ class BM25Index:
     def search(self, query: str, lang: str, k: int = 6) -> list[Hit]:
         ids = self.by_lang.get(lang, [])
         idf, avgdl = self.stats.get(lang, ({}, 1.0))
-        q = [t for t in tokenize(query) if t in idf]
+        q = [t for t in tokenize(expand_query(query, lang)) if t in idf]
         if not q:
             return []
         scored = []

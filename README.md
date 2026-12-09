@@ -127,6 +127,7 @@ Methodology and per-question grades are in [`eval/benchmarks/`](eval/benchmarks/
 | Concise answers | A direct answer first, one short line per item, no article numbers in the prose; the verified quotations and their provisions appear in cards under the answer (24 of 25 correct, none incorrect) |
 | Current law | The AI Act is read from its latest consolidated version (now 27 July 2026, including Regulation (EU) 2026/1744, the Digital Omnibus on AI), found on each refresh; recitals come from the act as published. Every answer and `/api/health` name the version used |
 | Application dates | AI Act answers always get Art. 113 (as amended) and a note of what 2026/1744 moved. A code table of application dates (`copilot/dates.py`, quotes checked against the ingested text) checks every date an answer states: a wrong one turns `verified` into `partially_verified` and the correct dates are appended with their Art. 113 / 111 quotations |
+| Right provision, not only right words | A verbatim quote can still come from the wrong place: an answer whose quotations include no article or annex of the regulation the question names (all recitals, or only the other regulation) is `partially_verified`, with `grounding_issue` saying why. Incident wording ("a hacker stole our database") gets the breach articles' vocabulary added to keyword search, so GDPR Art. 33/34 rank first instead of 29th |
 | Fines questions | Questions about fines or penalties get the fines articles whole (GDPR 83-84, AI Act 99-101), so the tier covering the article asked about is always in context (5 of 5 test cases) |
 | Conversations | Follow-up questions are rewritten into standalone questions; earlier turns are context, never a source |
 | Guardrails | Prompt injections, off-topic requests and noise are declined before retrieval; deterministic checks first, model classifier second |
@@ -345,13 +346,15 @@ Response (abridged):
   "usage": {"input_tokens": 1381, "output_tokens": 161},
   "law": [{"doc": "aiact", "name": "AI Act", "celex": "02024R1689-20260727", "as_of": "2026-07-27", "url": "https://eur-lex.europa.eu/legal-content/EN/TXT/?uri=CELEX:02024R1689-20260727"}],
   "date_issues": [],
+  "grounding_issue": null,
   "request_id": "3f9c2a1b"
 }
 ```
 
 `law` names the text each regulation was answered from: `as_of` is the date of the consolidated version for an
 amended act, `null` for an act read as published. `date_issues` lists AI Act dates in the answer that disagree
-with `copilot/dates.py` (the status is then `partially_verified`).
+with `copilot/dates.py`, and `grounding_issue` is `other_regulation` or `recitals_only` when no quotation comes from
+an article or annex of the regulation the question names; the status is then `partially_verified`.
 
 ## Deployment
 
