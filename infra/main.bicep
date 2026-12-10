@@ -35,7 +35,7 @@ param groqApiKey string = ''
 param openaiApiKey string = ''
 
 @description('Daily token cap for a paid answer model (0 = no cap). Past it, answers fall back to the verbatim extracts.')
-param llmDailyTokens int = 100000
+param llmDailyTokens int = 300000
 
 @description('Refresh schedule (cron, UTC). Default: Mondays 03:00.')
 param refreshCron string = '0 3 * * 1'

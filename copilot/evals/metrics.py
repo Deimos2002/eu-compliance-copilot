@@ -19,7 +19,7 @@ def retrieval_row(q: dict, hits: list, ks=(1, 3, 6)) -> dict:
 
 
 def rag_row(q: dict, res) -> dict:
-    cited = sorted({c["ref"].split("(")[0] for c in res.citations})
+    cited = sorted({c["ref"].split("(")[0].split(",")[0] for c in res.citations})  # "Annex III, point 4(a)" -> "Annex III"
     gold = set(q["gold_refs"])
     return {
         "status": res.status,

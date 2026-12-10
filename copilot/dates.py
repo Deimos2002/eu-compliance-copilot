@@ -246,7 +246,8 @@ def check_answer(answer: str) -> list[DateIssue]:
     """Sentences that state a date for a known AI Act topic that the table does not give for it."""
     issues: list[DateIssue] = []
     seen: set[str] = set()
-    for sentence in filter(None, (s.strip() for s in _SENTENCE.split(_QUOTED.sub(" ", answer)))):
+    sentences = [s for s in (s.strip() for s in _SENTENCE.split(_QUOTED.sub(" ", answer))) if s]
+    for i, sentence in enumerate(sentences):
         dates = find_dates(sentence)
         if _FROM_ENTRY.search(fold(sentence)):  # "applies from the entry into force": a date, not a topic
             dates.append(D(2024, 8, 1))
@@ -254,6 +255,9 @@ def check_answer(answer: str) -> list[DateIssue]:
         if topics == {SCHEDULE}:  # "This obligation applies from ... (Chapters I and II ...)": an aside, not the subject
             topics = topics_of(_PAREN.sub(" ", _FROM_ENTRY.sub(" ", fold(sentence))))
         seen |= topics - {SCHEDULE}
+        if not topics and sentence.endswith(":") and i + 1 < len(sentences):
+            # A heading ("Already in force from 2 February 2025:") is about the items under it, not what came before.
+            topics = topics_of(fold(sentences[i + 1]))
         topics = topics or set(seen)  # "This applies from ..." is about what the answer named before
         if not topics or topics == {SCHEDULE}:  # nothing to check, or a restatement of Art. 113's own schedule
             continue

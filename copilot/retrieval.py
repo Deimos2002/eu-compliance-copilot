@@ -53,7 +53,10 @@ def tokenize(text: str) -> list[str]:
 # breach", so keyword search never reached Art. 33/34 (rank 29) and matched "database" in the AI Act instead.
 # Such questions get the two articles' titles added to the keyword query; vector search finds them by meaning.
 _BREACH = re.compile(r"\b(?:hack\w*|stole|stolen|steal\w*|theft|leak\w*|ransomware|cyber-?attack\w*|exfiltrat\w*|"
-                     r"phish\w*|pirat\w*|vol|vole[es]?|volee?s|fuite\w*|cyberattaque\w*|rancongiciel\w*)\b")
+                     r"phish\w*|pirat\w*|vol|vole[es]?|volee?s|fuite\w*|cyberattaque\w*|rancongiciel\w*|"
+                     # a file sent to the wrong person ("envoyé par erreur à un prestataire", 10 Dec review)
+                     r"par erreur|by mistake|in error|mistakenly|accidental\w*|wrong (?:recipient|person|address)|"
+                     r"mauvais destinataire|misdirect\w*|mis-?sent)\b")
 BREACH_TERMS = {
     "en": "personal data breach notification supervisory authority communication data subject",
     "fr": "violation de données à caractère personnel notification autorité de contrôle communication personne concernée",

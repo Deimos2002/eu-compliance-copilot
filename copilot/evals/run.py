@@ -22,7 +22,7 @@ from copilot.config import CHUNKS, RESULTS
 from copilot.evals import dataset, metrics
 from copilot.index import KINDS, build_index
 
-PIPELINE_VERSION = "{retriever}-verbatim-opening-v6"  # v6: fines articles added whole for penalty questions, bracketed article references stripped from answer text; v5: concise answers, quotations only in citations, one-topic follow-ups; v4: whole text of the two best-ranked articles in context, list-completeness rule; v2: opening paragraph of each retrieved article added; v3: sibling paragraphs, prompt rules (answer first, all exceptions, recitals not binding), decorated quotes cleaned
+PIPELINE_VERSION = "{retriever}-verbatim-opening-v7"  # v7: linked provisions (breach 33+34, deployer 26(11) + GDPR Art. 22, chatbot Art. 50), bracketed provisions must be quoted, inline lists split; v6: fines articles added whole for penalty questions, bracketed article references stripped from answer text; v5: concise answers, quotations only in citations, one-topic follow-ups; v4: whole text of the two best-ranked articles in context, list-completeness rule; v2: opening paragraph of each retrieved article added; v3: sibling paragraphs, prompt rules (answer first, all exceptions, recitals not binding), decorated quotes cleaned
 
 
 def main() -> None:

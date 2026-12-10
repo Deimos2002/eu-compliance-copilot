@@ -69,7 +69,31 @@ def check_citation(label: str, quote: str, sources: dict[str, dict]) -> Citation
     else:  # still drop the decoration: the verified fragments only
         base.quote = " … ".join(" ".join(f.split()) for f in fragments)
     base.valid, base.reason = True, "ok"
+    if chunk.get("kind") == "annex":
+        start = spans[0][0]
+        # A quote that opens on the point's own heading ("4. Employment ...: (a) ...") carries its point.
+        lead = ANNEX_LEAD if re.match(r"\d{1,2}\. ", haystack[start:start + 4]) else 0
+        base.ref = annex_ref(chunk["ref"], haystack[:start + lead])
     return base
+
+
+# Annex points: "4. Employment, workers' management ..." then "(a) AI systems intended ..." (French: "a) systèmes").
+_POINT = re.compile(r"(?:^|\s)(\d{1,2})\. ?(?=\w|$)")
+_LETTER = re.compile(r"(?:^|\s)\(?([a-z])\) ")
+
+
+ANNEX_LEAD = 80  # how far into a quote that opens on a point heading to look for its lettered item
+
+
+def annex_ref(ref: str, before: str) -> str:
+    """"AI Act Annex III" -> "AI Act Annex III, point 4(a)": the point (and lettered item) the quote sits in, from
+    the text of the chunk up to the quote. An annex chunk holds several points, so the bare annex is a weak label.
+    Unchanged when no numbered point precedes the quote."""
+    points = list(_POINT.finditer(before))
+    if not points:
+        return ref
+    letters = list(_LETTER.finditer(before, points[-1].end()))
+    return f"{ref}, point {points[-1].group(1)}" + (f"({letters[-1].group(1)})" if letters else "")
 
 
 def check_citations(citations: list[dict], sources: dict[str, dict]) -> list[CitationCheck]:
