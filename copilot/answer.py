@@ -364,6 +364,12 @@ _ITEM_QUOTE = re.compile(r"^(\s*[-*•].*?):\s*[\"“][^\"”\n]{15,}[\"”][ \t
 _GLUED_HEADING = re.compile(r"(?<=[.!?])[ \t]+([A-Z][^.:\n]{2,60}:)[ \t]*\n")
 
 
+def _quotes_note(quote: str, note: str) -> bool:
+    """A quote copied from the AMENDMENTS note (not from the law), ignoring case, spacing and edge punctuation."""
+    q = " ".join(fold(quote).split()).strip(" .,;:\"“”«»…")
+    return bool(note) and len(q) >= 20 and q in " ".join(fold(note).split())
+
+
 def tidy_layout(answer: str) -> str:
     answer = _SOURCE_LABELS.sub("", _NOTE_REF.sub("", answer))
     return _GLUED_HEADING.sub(r"\n\n\1\n", _ITEM_QUOTE.sub(r"\1.", answer))
@@ -583,8 +589,10 @@ def _answer_question(question: str, *, index, llm: LLM, lang: str | None, k: int
     res.model = comp.model
     res.usage = {"input_tokens": comp.input_tokens, "output_tokens": comp.output_tokens, "latency_s": comp.latency_s, "cached": comp.cached}
 
-    # The AMENDMENTS note is our own summary, not law: a quote of it is dropped, not counted against the answer.
-    cited = [c for c in data.get("citations") or [] if str(c.get("source", "")).strip().upper() != NOTE]
+    # The AMENDMENTS note is our own summary, not law: a quote of it is dropped, not counted against the answer,
+    # whether labelled AMENDMENTS or attributed to a source (gpt-5-mini puts its date lines under Art. 113).
+    cited = [c for c in data.get("citations") or [] if str(c.get("source", "")).strip().upper() != NOTE
+             and not _quotes_note(str(c.get("quote") or ""), note)]
     checks = check_citations(cited, labels)
     res.citations = [{"label": c.label, "chunk_id": c.chunk_id, "ref": c.ref, "quote": c.quote} for c in checks if c.valid]
     res.rejected = [{"label": c.label, "ref": c.ref, "quote": c.quote, "reason": c.reason} for c in checks if not c.valid]
