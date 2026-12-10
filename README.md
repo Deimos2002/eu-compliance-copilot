@@ -20,7 +20,7 @@ Live demo: https://copilot-api.ashyisland-fb3eded8.italynorth.azurecontainerapps
 
 Companies that build or deploy software in the EU now answer to two long, dense regulations: the GDPR (99
 articles, 173 recitals) and the EU AI Act (113 articles, 13 annexes, 180 recitals), whose obligations apply in
-stages from 2025 to 2027. The questions are concrete ("Must our chatbot say it is an AI?", "Is this a high-risk
+stages from 2025 to 2028, and later still for some systems already on the market. The questions are concrete ("Must our chatbot say it is an AI?", "Is this a high-risk
 system?", "When do we need a DPIA?"), but the people asking, from product managers and developers to small
 teams without a lawyer, rarely have time to find the right article.
 
@@ -114,7 +114,7 @@ run per version this cannot be told apart from run-to-run variation. Three answe
 each that failed the word-for-word check, against none before: longer answers quote more. The grader knew
 which answer came from which version. Details: [`eval/benchmarks/`](eval/benchmarks/README.md).
 
-The same pattern holds for the free `ministral-8b` model and with a second grader (Groq `gpt-oss-120b`). The
+The same pattern holds for the free `ministral-8b` model (measured before Mistral was removed in December 2026) and with a second grader (Groq `gpt-oss-120b`). The
 question sets are small, the graders are models rather than lawyers, and the two graders agree at κ = 0.48.
 Methodology and per-question grades are in [`eval/benchmarks/`](eval/benchmarks/README.md) and
 [`eval/judge_review/`](eval/judge_review/README.md).
@@ -124,16 +124,16 @@ Methodology and per-question grades are in [`eval/benchmarks/`](eval/benchmarks/
 | Area | What it does |
 |---|---|
 | Grounded answers | Answers cite only retrieved regulation text; each quotation is verified verbatim and linked to EUR-Lex |
-| Concise answers | A direct answer first, one short line per item, no article numbers in the prose; the verified quotations and their provisions appear in cards under the answer (24 of 25 correct, none incorrect) |
+| Concise answers | A direct answer first, one short line per item, no article numbers in the prose; the verified quotations and their provisions appear in cards under the answer (24 of 25 correct, none incorrect). "What must we do" questions get advice rather than a paraphrase of the statute: the user's facts are taken as given, the answer says why and from when the rule applies and which duty is already in force, then groups the duties by when to act (before signing, before go-live, while it runs), under about 200 words |
 | Current law | The AI Act is read from its latest consolidated version (now 27 July 2026, including Regulation (EU) 2026/1744, the Digital Omnibus on AI), found on each refresh; recitals come from the act as published. Every answer and `/api/health` name the version used |
-| Application dates | AI Act answers always get Art. 113 (as amended) and a note of what 2026/1744 moved. A code table of application dates (`copilot/dates.py`, quotes checked against the ingested text) checks every date an answer states: a wrong one turns `verified` into `partially_verified` and the correct dates are appended with their Art. 113 / 111 quotations |
+| Application dates | AI Act answers always get Art. 113 (as amended), and the prompt carries every application date of the date table with its provision, including that Chapters I and II are Articles 1 to 5 only (so a chatbot's Art. 50 duty is dated 2 August 2026, not 2 February 2025). A code table of application dates (`copilot/dates.py`, quotes checked against the ingested text) checks every date an answer states: a wrong one turns `verified` into `partially_verified` and the correct dates are appended with their Art. 113 / 111 quotations |
 | Right provision, not only right words | A verbatim quote can still come from the wrong place: an answer whose quotations include no article or annex of the regulation the question names (all recitals, or only the other regulation) is `partially_verified`, with `grounding_issue` saying why. Incident wording ("a hacker stole our database") gets the breach articles' vocabulary added to keyword search, so GDPR Art. 33/34 rank first instead of 29th |
 | Fines questions | Questions about fines or penalties get the fines articles whole (GDPR 83-84, AI Act 99-101), so the tier covering the article asked about is always in context (5 of 5 test cases) |
 | Conversations | Follow-up questions are rewritten into standalone questions; earlier turns are context, never a source |
 | Guardrails | Prompt injections, off-topic requests and noise are declined before retrieval; deterministic checks first, model classifier second. Questions about the assistant itself ("What can you do?", "Qui es-tu ?") get a fixed answer saying what it covers, how answers are checked and its limits (status `about`) |
 | Worded refusals | `COPILOT_PLAIN_REPLIES=1` (on in production): declines and refusals are worded in context by the model, from escaped user text, with the fixed text as fallback; a refusal never shows quotations |
 | Plain-language rewrite (off) | `COPILOT_PLAIN_LANGUAGE=1`: a second call rewrites verified answers in plain words with quotations and references protected; measured, and left off because it produced one incorrect answer |
-| Resilience | Fallback model on quota, budget or provider failure; verbatim extracts if every model is unavailable |
+| Resilience | Optional fallback model on quota, budget or provider failure (none set in production); verbatim extracts when no model can answer |
 | Cost control | Per-client rate limit; paid models share a persistent daily token cap; responses are cached; reasoning effort is minimised |
 | Privacy | Personal data is redacted from questions before retrieval, model calls, caching and logging |
 | Observability | OpenTelemetry traces (model, tokens, latency, citation counts) to Application Insights, without question text |
@@ -145,7 +145,7 @@ Methodology and per-question grades are in [`eval/benchmarks/`](eval/benchmarks/
 flowchart LR
     subgraph Offline["Ingestion (weekly job)"]
         EU["EU Publications Office<br/>(Cellar API)"] --> P["Parse XHTML<br/>articles, paragraphs,<br/>recitals, annexes"]
-        P --> C[("chunks.parquet<br/>2,818 chunks, FR+EN")]
+        P --> C[("chunks.parquet<br/>2,939 chunks, FR+EN")]
         C --> E["Embed changed chunks<br/>(Azure text-embedding-3-small)"] --> V[("embeddings.parquet")]
     end
     subgraph Online["Request path"]
@@ -153,10 +153,10 @@ flowchart LR
         G -- "injection / off topic / noise" --> D["Decline<br/>(worded reply,<br/>fixed fallback)"]
         G -- ok --> RW["Follow-up rewriting<br/>(helper model)"]
         RW --> S["Hybrid retrieval<br/>BM25 + vectors (RRF)<br/>provision-diverse"]
-        S --> X["Context expansion<br/>two best articles whole;<br/>fines articles on fines questions"]
+        S --> X["Context expansion<br/>two best articles whole;<br/>AI Act Art. 113 and the date table;<br/>fines articles on fines questions"]
         X --> L["Answer model<br/>JSON: short answer + quotations"]
         L --> VF["Citation verifier<br/>(deterministic)"]
-        VF --> F["Formatting<br/>bracketed references removed;<br/>quotations shown in the article"]
+        VF --> DC["Date and grounding checks<br/>(deterministic)"] --> F["Formatting<br/>bracketed references removed;<br/>quotations shown in the article"]
         F --> A["Verified / partially verified /<br/>unverified answer"]
         L -- "refused" --> RF["Refusal<br/>(no quotations shown)"]
     end
@@ -169,14 +169,15 @@ flowchart LR
 | Step | Module | Responsibility |
 |---|---|---|
 | Redaction | `copilot/pii.py` | Replace e-mails, phone numbers, IBANs, French NIR, card numbers, IP addresses and cued names with placeholders |
-| Guard | `copilot/guard.py` | Detect prompt injections with fixed FR/EN patterns, then decline noise and off-topic requests; domain vocabulary (≈120 FR/EN terms) passes without a model call. The decline is worded by the helper model when `COPILOT_PLAIN_REPLIES=1` (`copilot/plain.py`), else fixed text |
+| Guard | `copilot/guard.py` | Detect prompt injections with fixed FR/EN patterns, then answer questions about the assistant itself ("What can you do?") with fixed text (status `about`, no model call), then decline noise and off-topic requests; domain vocabulary (≈120 FR/EN terms) passes without a model call. The decline is worded by the helper model when `COPILOT_PLAIN_REPLIES=1` (`copilot/plain.py`), else fixed text |
 | Rewriting | `copilot/answer.py` | Turn follow-ups into standalone questions; discard rewrites that copy an earlier question |
-| Retrieval | `copilot/retrieval.py`, `copilot/index.py` | BM25 and cosine search fused by reciprocal rank fusion; one chunk per provision (five of six slots reserved for articles), plus well-ranked sibling paragraphs and each article's opening paragraph. The two best-ranked articles are then given to the model whole, in reading order (`with_full_articles`): search on paragraphs, answer from articles. A question that mentions fines or penalties also gets the fines articles whole (GDPR 83-84, AI Act 99-101; `with_fines_articles`), so the tier covering the article asked about is in context |
-| Generation | `copilot/answer.py`, `copilot/llm.py` | The model sees numbered sources only and returns status, answer and quotations as JSON. The prompt asks for a one- or two-sentence direct answer, then one short line per item, under about 150 words, without dropping items |
+| Retrieval | `copilot/retrieval.py`, `copilot/index.py` | BM25 and cosine search fused by reciprocal rank fusion; one chunk per provision (five of six slots reserved for articles), plus well-ranked sibling paragraphs and each article's opening paragraph. The two best-ranked articles are then given to the model whole, in reading order (`with_full_articles`): search on paragraphs, answer from articles. A question that mentions fines or penalties also gets the fines articles whole (GDPR 83-84, AI Act 99-101; `with_fines_articles`), so the tier covering the article asked about is in context. AI Act questions always get Art. 113 (application dates), and Art. 4 (AI literacy) when Art. 16 or 26 is retrieved; Art. 99 (penalties) and Art. 60 (real-world testing) are dropped unless the question asks about them. Incident wording (hack, stole, leak, ransomware; piratage, fuite...) adds the titles of GDPR Art. 33 and 34 to the keyword query, so breach questions are answered from the notification articles |
+| Generation | `copilot/answer.py`, `copilot/llm.py` | The model sees numbered sources only and returns status, answer and quotations as JSON. The prompt asks for a one- or two-sentence direct answer, then one short line per item, under about 150 words, without dropping items; "what must we do" questions get duties grouped by when to act, under about 200 words. Source labels, a trailing "Citations:" line and quotes pasted after list items are removed by code. A quote copied from the date note is dropped: it is a summary, not law |
 | Verification | `copilot/verify.py` | Each quotation must come from a retrieved source and match it verbatim (whitespace, typographic quotes, hyphen variants and case normalised; ordered elisions allowed). The displayed quotation is rebuilt from the official text |
-| Date check | `copilot/dates.py` | Each AI Act date in the answer must match the application-date table for the topic of its sentence (high-risk Annex III / Annex I, AI literacy, prohibitions, GPAI, transparency, penalties). A mismatch downgrades the status, lists the conflict in `date_issues` and appends the table's dates. A leading "Yes." / "No." is removed when the question is not a yes/no question |
+| Date check | `copilot/dates.py` | Each AI Act date in the answer must match the application-date table for the topic of its sentence (high-risk Annex III / Annex I, AI literacy, prohibitions, GPAI, transparency, penalties). A sentence whose only topic is a chapter reference is re-read without its parentheses, so "(Chapters I and II apply from that date)" does not hide the subject of the sentence. A mismatch downgrades the status, lists the conflict in `date_issues` and appends the table's dates. A leading "Yes." / "No." is removed when the question is not a yes/no question |
 | Formatting | `copilot/answer.py` | Bracketed references such as "(Art. 22(2)(a))" are removed from the prose (`without_bracket_refs`): the provisions are shown in the cards with each verified quotation. An answer that is only an introduction ending on a colon gets the verified quotations appended as its list (`with_quoted_list`). A refused answer carries no quotations |
 | Plain language (rewrite off) | `copilot/plain.py` | Rewrite the verified answer for non-experts with quotations and legal references swapped for placeholders the model cannot edit; reject the rewrite if a placeholder is missing or duplicated, or a new quotation, reference or figure appears; re-run the verifier; otherwise keep the original. Word guard replies from escaped, untrusted user text, with the fixed message as fallback |
+| Grounding check | `copilot/answer.py` | At least one quotation must come from an article or annex of the regulation the question names (either one if it names none); otherwise the status is `partially_verified` and `grounding_issue` is `other_regulation` or `recitals_only` |
 | Status | `copilot/answer.py` | `verified`, `partially_verified`, `unverified`, `refused`, `off_topic`, `clarify`, `about`, `unavailable` |
 
 ### Design decisions and what each one buys
@@ -211,17 +212,17 @@ Where a choice was not measured on its own, that is stated.
 | A refusal shows no quotations | Quoting the GDPR under "I can't answer that" reads as an answer | By construction; covered by tests |
 | Input guard: vocabulary check first, model classifier second | Most real questions contain legal vocabulary, so they pass without a model call; the rest need judgement | Out-of-scope questions (French CCTV rules, VAT) declined; the same model without the pipeline answered both from memory |
 | Plain-language rewrite behind protected spans, off by default | Non-experts need simpler words, but a rewrite must not touch what was verified. Quotations and references never reach the rewriting model, so they cannot be paraphrased; deterministic checks catch new references, quotations or figures; any failure shows the verified original | Same 25 questions: 23 correct and 0 incorrect with the flag off, 21 correct and **1 incorrect** with it on: the quotations survived, the plain sentences around one were wrong. Left off ([details](eval/benchmarks/README.md#plain-language-rewrite-opt-in-copilot_plain_language1-measured-not-enabled)) |
-| Prompt injections detected by fixed FR/EN patterns; only the reply wording is generated | A model must not decide whether it is being attacked, and the injected text must not steer the reply. It is passed HTML-escaped inside a data tag, the reply may not cite law, and the fixed message is the fallback | No false positive on the 185 benchmark questions; covered by tests |
+| Prompt injections detected by fixed FR/EN patterns; only the reply wording is generated | A model must not decide whether it is being attacked, and the injected text must not steer the reply. It is passed HTML-escaped inside a data tag, the reply may not cite law, and the fixed message is the fallback | No false positive on the benchmark questions; covered by tests |
 | Follow-ups are rewritten into standalone questions; history is context, never a source | Retrieval needs to know what "and the fines?" refers to, and a forged earlier turn must not become citable | Not measured on a benchmark; covered by tests |
 
 **Operations: staying cheap, private and available**
 
 | Decision | Why | Measured effect |
 |---|---|---|
-| A small paid model (`gpt-5-mini`) for answers, a free one as fallback | Quality where it shows, with a ceiling on spend | Same 14 questions and grader: 11 correct against 8 for the free model, none incorrect for either |
-| A persistent daily token cap, a per-client rate limit, a response cache | A public page with a paid model behind it needs a hard budget | The cap was reached during the benchmark and the fallback model took over, as designed |
+| A small paid model (`gpt-5-mini`) for answers; past the daily cap, the verbatim extracts | Quality where it shows, with a ceiling on spend | Same 14 questions and grader: 11 correct against 8 for the free `ministral-8b`, none incorrect for either. A fallback model can still be configured; none is set since Mistral was removed |
+| A persistent daily token cap, a per-client rate limit, a response cache | A public page with a paid model behind it needs a hard budget | The cap was reached during the benchmark and the fallback model (then `ministral-8b`) took over, as designed |
 | Extractive fallback when every model is unavailable | Retrieval still works without a model, so the user still gets the official passages | Covered by tests |
-| In-memory DuckDB index, no database server | 2,818 chunks and their vectors fit in memory; a server would cost money and add a failure mode. The `search(query, lang, k)` interface keeps a move to pgvector local to one module | Index and clients ready 0.8 s after the process starts (production log) |
+| In-memory DuckDB index, no database server | 2,939 chunks and their vectors fit in memory; a server would cost money and add a failure mode. The `search(query, lang, k)` interface keeps a move to pgvector local to one module | Index and clients ready 0.8 s after the process starts (production log) |
 | Scale to zero, one replica at most | It runs inside a free grant; the rate limiter and the budget live in one process, so scaling out needs a shared store first | First request after idle: about 35 s, almost all of it the platform starting the container |
 | Personal data is redacted before retrieval, model calls, caching and logging; logs carry no question text | Users type personal data into question boxes | Covered by tests; the request log line carries id, language, length, status and latency only |
 | One OpenAI-compatible client for every provider | Switching models is a configuration change, which is what made the model comparisons above cheap | Five providers behind one interface |
@@ -308,8 +309,8 @@ az containerapp update --name copilot-api --resource-group rg-copilot --revision
 ```
 
 With `gpt-5-mini`, a question uses about 1,400 to 3,000 input tokens and 150 to 1,000 output tokens, roughly
-$0.002. The daily cap limits the worst case to a few cents per day; past the cap, the free fallback model
-answers.
+$0.002. The daily cap limits the worst case to a few cents per day; past the cap, answers show the verbatim
+extracts, or come from the fallback model if one is configured.
 
 With `COPILOT_PLAIN_LANGUAGE=1`, each verified answer costs one more call (the answer text plus a short
 instruction in, a similar-length answer out) and adds its latency to the response. Rate-limit and daily-cap
@@ -320,7 +321,7 @@ messages stay fixed on purpose: generating them would spend the budget they prot
 | Method | Path | Description |
 |---|---|---|
 | `GET` | `/` | Web client |
-| `GET` | `/api/health` | Liveness, readiness, active provider and model, AI disclosure text |
+| `GET` | `/api/health` | Liveness, readiness, active provider and model, AI disclosure text, law versions (`law`) |
 | `GET` | `/api/provision/{chunk_id}` | The whole article, recital or annex a passage belongs to |
 | `POST` | `/api/ask` | Answer a question |
 
@@ -426,7 +427,7 @@ lessons learned are in [`docs/03-deployment.md`](docs/03-deployment.md).
 | Blind human labelling UI | `python -m copilot.evals.review serve` |
 | Publish the benchmark to Langfuse (no model call) | `python -m copilot.evals.langfuse_sync` |
 
-There are two question sets: 39 draft FR/EN questions (answerable, unanswerable and false-premise, with gold
+There are two question sets: 44 draft FR/EN questions (answerable, unanswerable and false-premise, with gold
 articles validated against the official titles) and 146 expert-validated GDPR questions from ClaimRAG-LAW
 ([data card](eval/DATA_CARD.md)). A stable hash split separates a development set from a test set that is
 scored once per pipeline version. Model responses are cached, so re-scoring costs nothing and gives the same
@@ -442,7 +443,7 @@ pre-registered holdout. One judging rule proved too harsh and was removed, which
 `python -m copilot.evals.langfuse_sync` publishes the `gpt-5-mini` benchmark to a Langfuse project (install
 with `pip install -e ".[langfuse]"` and set the three `LANGFUSE_*` variables):
 
-- **Dataset.** `copilot-benchmark` holds the 39 draft questions, with the expected behaviour (answer, refuse,
+- **Dataset.** `copilot-benchmark` holds the 39 draft questions of the benchmark, with the expected behaviour (answer, refuse,
   correct the premise) and the gold articles.
 - **Runs.** Two dataset runs, the live RAG copilot and `gpt-5-mini` without retrieval, compared question by
   question in Langfuse's run comparison.
@@ -454,6 +455,14 @@ with `pip install -e ".[langfuse]"` and set the three `LANGFUSE_*` variables):
 
 Nothing is re-asked: answers come from the saved runs and verdicts from `eval/benchmarks/`, so publishing costs
 no model call. The live API is not traced to Langfuse; users' questions are never sent to it.
+
+Last gate run (keyless `bm25_div`, all questions with a gold article, 2026-12-10 on `cee4bf5`; floors in
+[`eval/gates.json`](eval/gates.json)):
+
+| Question set | n | hit@6 | MRR | Floors |
+|---|---:|---:|---:|---|
+| Draft | 41 | 0.902 | 0.710 | 0.87 / 0.68 |
+| ClaimRAG | 146 | 0.685 | 0.449 | 0.65 / 0.42 |
 
 <details>
 <summary>Retrieval results</summary>
@@ -512,10 +521,11 @@ answers 8; neither gives an incorrect answer.
 .venv/Scripts/mypy                                 # type check
 ```
 
-The 99 tests run offline with a deterministic fake model. They cover ingestion, retrieval, the verifier, the
-pipeline, guardrails, PII redaction, conversation handling, rate limiting, budget and fallback logic, the judge
-and the API. Coverage is 62 % overall and 92 to 100 % on the modules in the request path (verifier, guard,
-retrieval, PII, pipeline, rate limiter). On every push, CI runs lint, type checks, the tests, a secret scan,
+The 213 tests (one skipped) run offline with a deterministic fake model. They cover
+ingestion, retrieval, the verifier, the date table and date check, the pipeline, guardrails, PII redaction,
+conversation handling, rate limiting, budget and fallback logic, the judge and the API. Coverage is 72 % overall
+and 94 to 100 % on the modules in the request path (verifier, date check, guard, retrieval, PII, pipeline, rate
+limiter). On every push, CI runs lint, type checks, the tests, a secret scan,
 ingestion of the live texts and the retrieval regression gate before it builds the image.
 
 ## Project structure
@@ -528,10 +538,12 @@ copilot/
   index.py         retriever construction
   answer.py        RAG pipeline, follow-up rewriting, closed-book baseline, fallbacks
   verify.py        deterministic citation verifier
+  dates.py         AI Act application-date table, date check, date note for the prompt
   guard.py         input guardrails, prompt-injection patterns
   plain.py         worded guard replies; plain-language rewrite with protected spans
   pii.py           personal-data redaction
   llm.py           provider client, cache, retries, budget cap, fallback
+  embeddings.py    embedding client (Azure OpenAI), incremental re-embedding
   judge.py         LLM judge
   evals/           datasets, metrics, runner, CI gate, labelling tool, Langfuse publishing
   api.py           FastAPI application
@@ -556,6 +568,9 @@ tests/             test suite
 - The benchmark is one run of 25 questions per version, graded by a model that knew the version.
 - The verifier checks that a quotation is genuine. It does not check that the claim around it follows from the
   quotation.
+- The grounding check works per regulation: a GDPR question correctly answered from an AI Act article (for
+  example Art. 10(5) on bias data) is marked `partially_verified` (`other_regulation`). The breach-query
+  expansion is a fixed word list; other plain-language gaps need their own entries or the vector retriever.
 - The evaluation labels come from models; no lawyer has reviewed them yet.
 - The corpus covers the GDPR and the AI Act only.
 - The date check recognises topics by keywords per sentence; a date stated for a topic it does not recognise is
