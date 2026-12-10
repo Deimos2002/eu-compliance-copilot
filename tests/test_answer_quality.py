@@ -182,3 +182,14 @@ def test_date_heading_is_checked_against_the_items_under_it():
                               "Ongoing (already in force from 2 February 2025):\n- AI literacy.") == []
     wrong = dates.check_answer("The tool is high-risk.\n\nBefore go-live (from 2 August 2026):\n- Assign human oversight.")
     assert [i.date for i in wrong] == ["2026-08-02"]
+
+
+def test_closing_citations_pointer_is_dropped():
+    """Live, 10 Dec: an HR answer ended with "Citations provided below." (the quotations are cards below it)."""
+    from copilot.answer import _TRAILING_LABEL
+
+    for tail in ("Citations provided below.", "See the quotes below.", "Sources ci-dessous.", "Citations:",
+                 "Voir les extraits ci-dessous", "Citations: see attached exact quotes."):
+        assert _TRAILING_LABEL.sub("", f"- Keep the logs.\n\n{tail}") == "- Keep the logs.", tail
+    for keep in ("Sources of law differ by Member State.", "Citations to the GDPR are shown with each card, too."):
+        assert _TRAILING_LABEL.sub("", f"- Keep the logs.\n\n{keep}").endswith(keep), keep
