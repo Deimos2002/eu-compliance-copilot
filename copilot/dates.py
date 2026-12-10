@@ -183,15 +183,23 @@ def superseded(topic: str) -> set[dt.date]:
     return {m.previous for m in MILESTONES if topic in m.topics and m.previous}
 
 
+def _cap(s: str) -> str:
+    return s[0].upper() + s[1:]
+
+
 def amendment_note() -> str:
-    """What Regulation (EU) 2026/1744 changed, for the model: the consolidated sources show the new text only."""
-    moved = [f"- {m.what['en'][0].upper() + m.what['en'][1:]} (before the amendment: {m.previous.day} "
-             f"{m.previous:%B %Y})." for m in MILESTONES if m.previous]
+    """What Regulation (EU) 2026/1744 changed, and every application date of the table, for the model: the
+    consolidated sources show the new text only, and Art. 113 names chapters, not the articles in them."""
+    moved = [f"- {_cap(m.what['en'])} (before the amendment: {m.previous.day} {m.previous:%B %Y})."
+             for m in MILESTONES if m.previous]
     return "\n".join([
         "AMENDMENTS (Regulation (EU) 2026/1744 of 8 July 2026, in force since 27 July 2026; the sources are the "
         "consolidated AI Act text, which already includes them):", *moved,
         "- Article 4 (AI literacy) was replaced by a new text; it still applies from 2 February 2025 (Chapter I).",
         "- New prohibitions in Article 5(1), points (ba) and (bb), apply from 2 December 2026.",
+        "APPLICATION DATES (Article 113 as amended). Chapters I and II are Articles 1 to 5 only: every other "
+        "obligation, including the transparency duties of Article 50 (Chapter IV), applies from its own date below.",
+        *(f"- {_cap(m.what['en'])} ({m.provision})." for m in MILESTONES),
     ])
 
 

@@ -273,3 +273,25 @@ def test_penalties_and_testing_only_when_asked():
     assert refs("What must we do as deployer of a CV-ranking tool?") == ["AI Act Art. 26"]
     assert refs("What fines apply to a deployer?") == ["AI Act Art. 26", "AI Act Art. 99"]
     assert refs("Can we test it with real applicants first?") == ["AI Act Art. 26", "AI Act Art. 60"]
+
+
+def test_note_gives_the_model_the_art_50_date():
+    # gpt-5-mini, live 2026-12-09/10: "Must a chatbot tell users that it is an AI?" answered "applies from
+    # 2 February 2025 (Chapters I and II)" in 4 of 5 runs; the note now names Art. 50's chapter and date.
+    note = dates.amendment_note()
+    assert "Chapters I and II are Articles 1 to 5 only" in note
+    assert "including the transparency duties of Art. 50, applies from 2 August 2026 (AI Act Art. 113" in note
+    assert all(m.what["en"][1:] in note for m in dates.MILESTONES)
+
+
+def test_note_line_attributed_to_a_source_is_dropped(index):
+    # gpt-5-mini, 2026-12-10: quoted the note's Art. 50 date line as if it were Art. 113, which made a correct
+    # answer "partially_verified".
+    answer = "Deployers must follow the instructions for use from 2 December 2027 (Annex III)."
+    llm = FakeLLM(lambda m: json.dumps({"status": "answered", "answer": answer, "citations": [
+        {"source": "S1", "quote": QUOTE26},
+        {"source": "S2", "quote": "The rest of the AI Act, including the transparency duties of Art. 50, applies "
+                                  "from 2 August 2026"}]}))
+    res = answer_question("What must deployers of high-risk AI systems do?", index=index, llm=llm, lang="en",
+                          full_articles=False, expand_opening=False)
+    assert res.status == "verified" and not res.rejected and len(res.citations) == 1
