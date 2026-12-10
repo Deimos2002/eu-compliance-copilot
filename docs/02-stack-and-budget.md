@@ -2,6 +2,8 @@
 
 > Snapshot 2026-09-24. Prices and student-subscription rules change; verify each item in the Azure portal and pricing pages before creating resources.
 
+> Later change: Mistral was replaced by Azure OpenAI (EU data zone) for answers and embeddings in December 2026. The current stack is in the [README](../README.md#tech-stack).
+
 ## Constraint that shapes everything
 
 Recent Microsoft Q&A threads report that **Azure for Students subscriptions cannot deploy Azure OpenAI models**, and that most Foundry models are blocked by the student subscription's allowed-regions policy. Changing that needs Microsoft support; it isn't self-service. ([1](https://learn.microsoft.com/en-us/answers/questions/5994269/student-subscription-restriction), [2](https://learn.microsoft.com/en-us/answers/questions/5949792/azure-for-students-unable-to-deploy-any-azure-open), [3](https://learn.microsoft.com/en-in/answers/questions/5915421/azure-ai-foundry-most-models-unavailable-in-my-reg))
