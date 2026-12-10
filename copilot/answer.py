@@ -410,8 +410,11 @@ NOTE = "AMENDMENTS"
 _NOTE_REF = re.compile(r";\s*AMENDMENTS\b|\bAMENDMENTS;\s*|\s*\(AMENDMENTS\)")
 # A closing "Citations:" line (gpt-5-mini), bare or with a pointer such as "see attached quotes": the quotations
 # are shown as cards below the answer.
-_TRAILING_LABEL = re.compile(r"\n+\s*(?:citations?|sources?|quotations?|quotes|r[ée]f[ée]rences?|extraits?)\s*"
-                             r"(?::[^\n]*)?$", re.I)
+# Also a closing pointer sentence: "Citations provided below.", "See the quotes below.", "Sources ci-dessous." (live, 10 Dec).
+_TRAILING_LABEL = re.compile(r"\n+\s*(?:(?:see|voir)\s+(?:the\s+|les\s+)?)?(?:citations?|sources?|quotations?|quotes|"
+                             r"r[ée]f[ée]rences?|extraits?)\s*(?::[^\n]*|(?:(?:are\s+|sont\s+)?(?:provided|shown|listed|"
+                             r"attached|fournie?s?|indiqu[ée]e?s?)\s+)?(?:below|attached|ci-dessous|ci-jointe?s?)?\s*\.?)$",
+                             re.I)
 _SOURCE_LABELS = re.compile(r"[ \t]*(?:[\[(]S\d+[\])])+")  # "[S7]", "(S7)": internal source numbers
 # gpt-5-mini sometimes ends a list item with its supporting quote ("- Keep the logs ...: "shall keep the logs...""),
 # which the citation cards below the answer already show.
