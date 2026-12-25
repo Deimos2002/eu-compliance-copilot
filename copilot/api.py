@@ -15,6 +15,7 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Literal
 
+import anyio.to_thread
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import HTMLResponse
 from fastapi.staticfiles import StaticFiles
@@ -45,6 +46,9 @@ class AskIn(BaseModel):
 
 
 INTERACTIVE_RETRIES, INTERACTIVE_BACKOFF_S = 2, 8.0
+# A question holds a thread while the model answers (seconds, almost no CPU). The framework's default of 40 made
+# the 41st visitor, and the health probe, wait for someone else's answer (docs/05-load-test.md).
+WORKER_THREADS = 100
 
 RATE_LIMITED = {
     "fr": "Vous avez posé beaucoup de questions en peu de temps. Merci de patienter un peu avant la suivante.",
@@ -99,6 +103,7 @@ def create_app(index: BM25Index | None = None, llm=None, limiter: ratelimit.Rate
 
     @asynccontextmanager
     async def lifespan(_app):
+        anyio.to_thread.current_default_thread_limiter().total_tokens = WORKER_THREADS
         if state["index"] is None or state["llm"] is None or state["helper"] is None:
             threading.Thread(target=warm_up, name="warm-up", daemon=True).start()
         yield

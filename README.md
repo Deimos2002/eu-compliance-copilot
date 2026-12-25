@@ -411,7 +411,8 @@ az containerapp update --name copilot-api --resource-group rg-copilot \
 ```
 
 A manual GitHub workflow (`deploy.yml`, OIDC authentication) is also available. The full guide, costs and
-lessons learned are in [`docs/03-deployment.md`](docs/03-deployment.md).
+lessons learned are in [`docs/03-deployment.md`](docs/03-deployment.md). What breaks first under
+load, from 1 to 50 questions at once, is in [`docs/05-load-test.md`](docs/05-load-test.md).
 
 ## Evaluation
 
