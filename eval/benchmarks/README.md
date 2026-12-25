@@ -247,22 +247,28 @@ shows from when it applies. (5) To pay for this, rules on breaches, dates and ow
 questions they are about, and quotations are 8 to 25 words.
 
 **Method.** Production settings, run locally against the Azure deployment. The change was developed on the 65
-development questions, then both versions were scored once on the 129 test questions. Grader: `gpt-5-mini` at medium
-effort, which sees the full text of the expected articles and Art. 111 and 113, and not the version. Labels: `gpt5mini_v7_all`, `gpt5mini_v8_all`
+development questions, then both versions were scored on the 129 test questions (v8 a second time after a fix, see
+below). Grader: `gpt-5-mini` at medium effort, which sees the full text of the expected articles and Art. 111 and
+113, and not the version. Labels: `gpt5mini_v7_all`, `gpt5mini_v8_all`
 (`.gpt-5-mini.jsonl`); notes are left out for the test split so that it stays unread.
 
 | | Correct | Partially correct | Incorrect | Refused |
 |---|---:|---:|---:|---:|
 | Test, v7 | 86 of 129 (67%, 95% interval 58-74) | 41 | 1 | 1 |
-| Test, v8 | **100 of 129 (78%, 70-84)** | 29 | **0** | 0 |
+| Test, v8 | **98 of 129 (76%, 68-83)** | 31 | **0** | 0 |
 | Development, v7 | 44 of 65 (68%) | 19 | 0 | 2 |
-| Development, v8 | **53 of 65 (82%)** | 12 | 0 | 0 |
+| Development, v8 | **51 of 65 (78%)** | 14 | 0 | 0 |
 
-- **Test split:** 30 gained, 16 lost (sign test p = 0.054). The gain is on the ClaimRAG questions (69 to 82 of 102);
-  the draft questions barely move (17 to 18 of 27).
-- **Cost:** 4,776 to 6,426 tokens per question over all model calls; median answer latency 7.8 to 9.0 s.
+- **Test split:** 27 gained, 15 lost (sign test p = 0.09). The gain is on the ClaimRAG questions (69 to 82 of 102);
+  the draft questions do not move (17 and 16 of 27).
+- **Fix after deployment:** in a check outside the benchmark, the first v8 told a bank that scores loan applicants
+  that it needs no fundamental rights impact assessment. Art. 27 names that case only as "point 5(b)" of Annex III, whose text was not
+  among the sources. The two are now always sent together. No development question covers this. The fix was kept for
+  its own sake and the affected answers were graded again: test 100 to 98, development 53 to 51. The table shows the
+  version that is live.
+- **Cost:** 4,776 to 6,446 tokens per question over all model calls; median answer latency 7.8 to 9.3 s.
 - **Tried and left out:** a second call that checks the draft against the articles it cites. 55 instead of 53 of 65
-  (6 gained, 4 lost) for 50% more tokens and twice the latency.
+  before that fix (6 gained, 4 lost) for 50% more tokens and twice the latency.
 - **After the development run, before the test run:** the date check stopped flagging correct dates of other
   provisions (Art. 73) and of the sentence after an entry-into-force date.
 - **Limits:** one run per version; the grader and the answers share a model. On the 65 development answers of v7, a

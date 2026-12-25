@@ -6,6 +6,7 @@ import pytest
 
 from copilot import dates
 from copilot.answer import answer_question, with_located
+from copilot.config import CHUNKS
 from copilot.llm import FakeLLM, LLMError
 from copilot.locate import MAX_PICKS, pick
 from copilot.retrieval import BM25Index, Hit
@@ -99,6 +100,10 @@ def test_a_slip_in_a_long_quote_keeps_only_its_verbatim_part():
 def test_a_label_left_empty_by_the_formatting_loses_its_colon():
     from copilot.answer import without_bracket_refs
     assert without_bracket_refs("- Public bodies, except courts: (Art. 37(1)(a)).") == "- Public bodies, except courts."
+    # Live, 25 Dec 2026: every line of an answer ended on a colon.
+    assert without_bracket_refs("- Assign oversight: (Art. 26(2))\n- Keep logs: (Art. 26(6)) (Art. 19)") == "- Assign oversight.\n- Keep logs."
+    for heading in ("Before you sign:\n- Check it.", "Duties: (Art. 26)\n- Keep logs.", "- Duties: (Art. 26)\n  - Keep logs."):
+        assert without_bracket_refs(heading) == heading.replace(" (Art. 26)", "")
 
 
 def test_only_provisions_near_the_question_and_the_core_ones_are_listed():
@@ -149,3 +154,26 @@ def test_right_dates_are_not_flagged():
     assert dates.check_answer("Le règlement entre en vigueur vingt jours après sa publication et s'applique en grande "
                               "partie à partir du 2 août 2026. Certaines dispositions s'appliquent à partir du 2 décembre 2026.") == []
     assert dates.check_answer("The AI Act entered into force on 2 August 2026.")
+
+
+def test_credit_scoring_and_insurance_bring_art_27_with_the_text_it_points_to():
+    """25 Dec 2026: Art. 27 names "points 5(b) and (c)" only by number, and a bank was told it is exempt."""
+    from copilot.answer import with_linked_provisions
+    from copilot.retrieval import Hit
+    a26, a27 = _chunk("AI Act Art. 26", "Deployers", "x", "aiact"), _chunk("AI Act Art. 27", "Impact assessment", "x", "aiact") | {"paragraph": 1}
+    p5 = _chunk("AI Act Annex III", "High-risk", "5. creditworthiness", "aiact") | {"kind": "annex", "article": None, "paragraph": 4}
+    by_id = {c["chunk_id"]: c for c in (a26, a27, p5)}
+    refs = lambda q, *hits: [h.chunk["article_ref"] for h in with_linked_provisions([Hit(c, 1.0) for c in hits], by_id, q)]  # noqa: E731
+    both = {"AI Act Art. 26", "AI Act Art. 27", "AI Act Annex III"}
+    assert set(refs("We are a bank and want to score loan applicants", a26)) == both
+    assert set(refs("Notre banque veut noter les demandes de crédit", a26)) == both
+    assert set(refs("Who needs a rights impact assessment?", a27)) == {"AI Act Art. 27", "AI Act Annex III"}
+    assert refs("We want to rank job applicants", a26) == ["AI Act Art. 26"]
+
+
+@pytest.mark.skipif(not CHUNKS.exists(), reason="run `python -m copilot.ingest` first")
+def test_the_linked_annex_passage_is_the_one_on_credit_and_insurance():
+    from copilot.answer import _POINT_5
+    from copilot.lakehouse import read_chunks
+    found = {c["lang"]: c["text"] for c in read_chunks(CHUNKS) if (c["article_ref"], c["paragraph"]) == _POINT_5}
+    assert "creditworthiness" in found["en"] and "insurance" in found["en"] and "solvabilité" in found["fr"]
