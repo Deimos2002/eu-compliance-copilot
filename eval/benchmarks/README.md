@@ -261,8 +261,8 @@ below). Grader: `gpt-5-mini` at medium effort, which sees the full text of the e
 
 - **Test split:** 27 gained, 15 lost (sign test p = 0.09). The gain is on the ClaimRAG questions (69 to 82 of 102);
   the draft questions do not move (17 and 16 of 27).
-- **Fix after deployment:** asked live, the first v8 told a bank that scores loan applicants that it needs no
-  fundamental rights impact assessment. Art. 27 names that case only as "point 5(b)" of Annex III, whose text was not
+- **Fix after deployment:** in a check outside the benchmark, the first v8 told a bank that scores loan applicants
+  that it needs no fundamental rights impact assessment. Art. 27 names that case only as "point 5(b)" of Annex III, whose text was not
   among the sources. The two are now always sent together. No development question covers this. The fix was kept for
   its own sake and the affected answers were graded again: test 100 to 98, development 53 to 51. The table shows the
   version that is live.

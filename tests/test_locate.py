@@ -157,7 +157,7 @@ def test_right_dates_are_not_flagged():
 
 
 def test_credit_scoring_and_insurance_bring_art_27_with_the_text_it_points_to():
-    """Live, 25 Dec 2026: Art. 27 names "points 5(b) and (c)" only by number, and a bank was told it is exempt."""
+    """25 Dec 2026: Art. 27 names "points 5(b) and (c)" only by number, and a bank was told it is exempt."""
     from copilot.answer import with_linked_provisions
     from copilot.retrieval import Hit
     a26, a27 = _chunk("AI Act Art. 26", "Deployers", "x", "aiact"), _chunk("AI Act Art. 27", "Impact assessment", "x", "aiact") | {"paragraph": 1}
