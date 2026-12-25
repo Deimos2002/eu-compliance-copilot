@@ -126,7 +126,11 @@ def test_wrong_date_is_not_verified_and_is_corrected(index):
     assert res.answer.startswith("Deployers") and "Date check" in res.answer and "2 December 2027" in res.answer
     assert any(c["ref"] == "AI Act Art. 113" and "2 December 2027 as regards" in c["quote"] for c in res.citations)
     prompt = llm.calls[0][-1]["content"]
-    assert "AMENDMENTS (Regulation (EU) 2026/1744" in prompt and "AI Act Art. 113" in prompt
+    # The source carries its own date; the whole table is sent only when the question is about dates or duties.
+    assert "(AI Act Art. 26(1); applies from 2 December 2027" in prompt and "AI Act Art. 113" in prompt
+    assert "AMENDMENTS (Regulation (EU) 2026/1744" not in prompt
+    _, llm = _ask(index, "From 2 December 2027.", "From when must deployers of high-risk AI systems do this?")
+    assert "AMENDMENTS (Regulation (EU) 2026/1744" in llm.calls[0][-1]["content"]
 
 
 def test_correct_date_stays_verified(index):
@@ -292,6 +296,6 @@ def test_note_line_attributed_to_a_source_is_dropped(index):
         {"source": "S1", "quote": QUOTE26},
         {"source": "S2", "quote": "The rest of the AI Act, including the transparency duties of Art. 50, applies "
                                   "from 2 August 2026"}]}))
-    res = answer_question("What must deployers of high-risk AI systems do?", index=index, llm=llm, lang="en",
+    res = answer_question("When must deployers of high-risk AI systems comply?", index=index, llm=llm, lang="en",
                           full_articles=False, expand_opening=False)
     assert res.status == "verified" and not res.rejected and len(res.citations) == 1
