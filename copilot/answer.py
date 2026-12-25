@@ -123,9 +123,11 @@ RULES_BREACH = """- Personal data breach: after the opening sentence, one line p
   unlikely to result in a risk, with what the notification must contain; tell the people affected only if it is likely
   to result in a HIGH risk, unless an exemption applies. Keep "risk" (authority) and "high risk" (people) apart.
 """
-RULES_AI_ACT = """- When a duty binds only some kinds of user (e.g. Art. 27: public bodies, private bodies providing public services,
-  and deployers of the systems in Annex III, points 5(b) and (c)), decide from the facts given whether this user is
-  one and say it plainly, without "if you are" (e.g. "As a private company, you do not need the Art. 27 assessment.").
+RULES_AI_ACT = """- When a duty binds only some kinds of user, decide from the facts given whether this user is one and say it plainly,
+  without "if you are". E.g. Art. 27 binds public bodies, private bodies providing public services, and any deployer,
+  private ones included, of a system that scores creditworthiness or prices life or health insurance (Annex III,
+  points 5(b) and (c)): a bank scoring loan applicants needs that assessment, a private employer ranking job
+  applicants does not.
 - Whoever develops an AI system (a chatbot built on someone else's model included) and offers or uses it under their
   own name is the provider of that AI system, not only its deployer.
 - AI Act dates: the date from which a rule applies is set by Article 113 (as amended), which is among the sources for
@@ -391,6 +393,10 @@ _CHATBOT = re.compile(r"chat\s?bot|conversational|conversationnel|virtual assist
 # Someone putting a system to use ("we are buying a tool", "as the deployer"), not asking about dates or literacy.
 _DEPLOYING = re.compile(r"\bdeploy|d[ée]ploi|d[ée]ployeur|\bbuy|purchas|achet|acqu[ée]r|\b(?:roll|rolling) out|"
                         r"\bintend to use|\bstart using|\bwe use\b|nous utilisons|mettre en service", re.I)
+# Annex III, points 5(b) and (c): private deployers of these systems also need the Art. 27 assessment.
+_CREDIT_OR_INSURANCE = re.compile(r"credit|cr[ée]dit|\bloans?\b|mortgage|\blend(?:er|ing)|solvabilit|\bpr[êe]ts?\b|insur|assur(?:anc|eur)", re.I)
+ALSO = {"en": "Also triggered:", "fr": "À vérifier aussi :"}
+_POINT_5 = ("AI Act Annex III", 4)  # the passage that holds point 5 (tests/test_locate.py checks it on the corpus)
 _ASKS_DATES = re.compile(r"\bwhen\b|\bdates?\b|deadline|since|from what|appl(?:y|ies|icable)\b.*\b(?:yet|already|now)\b|"
                          r"amend|omnibus|postpon|delay|moved|\b20[23]\d\b|quand|d[ée]lai|[ée]ch[ée]ance|entr[ée]e? en vigueur|"
                          r"report[ée]|modifi|d[ée]j[àa]|timeline|calendrier|in force", re.I)
@@ -409,6 +415,11 @@ LINKED: list[tuple[str | None, re.Pattern | None, tuple[tuple[str, int | None], 
     # A deployer of a high-risk system deciding about people: tell them (26(11)); automated decisions (GDPR Art. 22).
     # The impact assessment (Art. 27(1)) binds only some deployers: the model must say whether this one is.
     ("AI Act Art. 26", _DEPLOYING, (("AI Act Art. 26", 11), ("AI Act Art. 27", 1), ("GDPR Art. 22", None)), True),
+    # Art. 27 names points 5(b) and (c) only by number: without their text a bank was told it is exempt.
+    ("AI Act Art. 27", None, (_POINT_5,), False),
+    ("AI Act Art. 26", _DEPLOYING, (_POINT_5,), False),
+    *((ref, _CREDIT_OR_INSURANCE, (("AI Act Art. 27", 1), _POINT_5), True)
+      for ref in ("AI Act Art. 6", "AI Act Art. 26", "AI Act Annex III")),
     # A chatbot must tell people they are talking to an AI system, whoever built the model under it.
     (None, _CHATBOT, (("AI Act Art. 50", 1), ("AI Act Art. 50", 5)), True),
 ]
@@ -431,7 +442,7 @@ def with_linked_provisions(hits: list, by_id: dict, query: str) -> list:
         return hits
     lang, have = hits[0].chunk["lang"], {h.chunk["chunk_id"] for h in hits}
     wanted = linked_targets(hits, query)
-    extra = [c for c in by_id.values() if c["lang"] == lang and c.get("kind") == "article" and c["chunk_id"] not in have
+    extra = [c for c in by_id.values() if c["lang"] == lang and c.get("kind") in ("article", "annex") and c["chunk_id"] not in have
              and _is_target(c, wanted)]
     extra.sort(key=lambda c: (c["doc"], c.get("article") or 0, c.get("paragraph") or 0, c["chunk_id"]))
     return hits + [Hit(c, 0.0) for c in extra]
@@ -684,7 +695,7 @@ def _answer_question(question: str, *, index, llm: LLM, lang: str | None, k: int
                                 and _is_target(h.chunk, to_check)))
     # Retrieval adds them for what else the situation triggers; the model tended to leave them out (live, 10 Dec).
     related = (f"ALSO CHECK: {', '.join(linked)} often bind someone in this situation. For each that binds the user, "
-               "add one line under \"Also triggered:\" saying what they must do, from when, citing it.\n\n"
+               f"add one line under \"{ALSO[lang]}\", if not said already, saying what they must do, from when, citing it.\n\n"
                if linked else "")
     user_msg = f"SOURCES:\n\n{block}\n\n{note}{related}QUESTION: {question}"
     if turns:  # without history the prompt is byte-identical to before (evaluation cache stays valid)
@@ -873,9 +884,11 @@ def without_bracket_refs(text: str) -> str:
             j += 1
         if depth:  # unbalanced: leave the text as it is
             continue
-        out.append(text[i:m.start()])
+        out.append(text[i:m.start()] + "\0")
         i = j + 1
-    text = re.sub(r"[ \t]+([.,;:])", r"\1", "".join(out) + text[i:])
+    # "- Assign oversight: (Art. 26(2))" would end on its colon; one that introduces sub-items keeps it.
+    text = re.sub(r"(?m)^([ \t]*[-*•] .*?):[ \t]*\0[\0 \t]*$(?!\n[ \t]+[-*•])", r"\1.", "".join(out) + text[i:])
+    text = re.sub(r"[ \t]+([.,;:])", r"\1", text.replace("\0", ""))
     text = re.sub(r":\.(?!\.)", ".", text)  # "... capacity: (Art. 37(1)(a))." left ":."
     return re.sub(r"(?<![.])([.!?])\.(?!\.)", r"\1", text)  # "...systems). (Art. 113)." left a second full stop
 

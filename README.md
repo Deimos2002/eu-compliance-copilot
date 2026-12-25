@@ -63,17 +63,17 @@ So the assistant has to meet four requirements:
 ### Current version (December 2026)
 
 Same model (`gpt-5-mini`), same questions, before and after the article picker and the stricter rules. The test
-questions were not used while working on the change and were scored once:
+questions were not used to choose or tune the changes:
 
 | | Before (v7) | Now (v8) |
 |---|---:|---:|
-| **Correct, 129 test questions** | 86 (67%) | **100 (78%)** |
-| Partially correct / incorrect / refused | 41 / 1 / 1 | 29 / 0 / 0 |
-| Correct, 65 development questions | 44 (68%) | 53 (82%) |
-| Tokens per question, all model calls | 4,776 | 6,426 |
-| Answer call, median time (the picker adds 0.8 s) | 7.8 s | 9.0 s |
+| **Correct, 129 test questions** | 86 (67%) | **98 (76%)** |
+| Partially correct / incorrect / refused | 41 / 1 / 1 | 31 / 0 / 0 |
+| Correct, 65 development questions | 44 (68%) | 51 (78%) |
+| Tokens per question, all model calls | 4,776 | 6,446 |
+| Answer call, median time (the picker adds 0.8 s) | 7.8 s | 9.3 s |
 
-On the test questions 30 answers became fully correct and 16 stopped being so (sign test p = 0.054), so part of the
+On the test questions 27 answers became fully correct and 15 stopped being so (sign test p = 0.09), so part of the
 movement is run-to-run variation. The grader is the same model as the one that answers, which may flatter both
 versions; it did not know which version it was grading, and no lawyer has checked the labels. "Partially correct"
 usually means one missing condition or exception. Method and grades:
@@ -589,7 +589,7 @@ tests/             test suite
   shortened to their first items because the model saw only part of the article. It now receives the
   picked articles whole (up to four). An article the picker misses is still seen in part, and a complete article
   in context does not guarantee a complete answer: a dropped condition or exception is the most common fault left.
-- About one answer in five still misses something the question needs (29 of 129 test questions).
+- About one answer in four still misses something the question needs (31 of 129 test questions).
 - A question costs about 6,400 tokens, so the default daily cap of 300,000 covers about 47 new questions a day.
 - Each benchmark is a single run per version, graded by a model.
 - The verifier checks that a quotation is genuine. It does not check that the claim around it follows from the
