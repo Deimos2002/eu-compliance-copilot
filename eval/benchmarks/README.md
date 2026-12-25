@@ -234,3 +234,37 @@ they were re-run.)
 
 Labels: `gpt5mini_live_v6_nonumbers_subset`, `gpt5mini_live_v6_subset` (`.claude-opus-5-5.jsonl`). Still partial:
 q011 ("Usually no"). Cosmetic: q018 kept a stray closing parenthesis after some removed references.
+
+## Article picker and stricter rules (pipeline v8)
+
+**Date:** 2026-12-25. **Question:** most imperfect answers left out a condition, an exception or a whole article. Can
+the pipeline fix that without a larger model?
+
+**Changes.** (1) The helper model reads the titles of the articles a wide search finds and picks up to four to read
+whole. (2) Stricter rules: exceptions stay in the same line as their rule, each duty stays with its bearer, a
+described case is decided first. (3) `low` instead of `minimal` reasoning effort for answers. (4) Each AI Act source
+shows from when it applies. (5) To pay for this, rules on breaches, dates and own situations are sent only with the
+questions they are about, and quotations are 8 to 25 words.
+
+**Method.** Production settings, run locally against the Azure deployment. The change was developed on the 65
+development questions, then both versions were scored once on the 129 test questions. Grader: `gpt-5-mini` at medium
+effort, which sees the full text of the expected articles and Art. 111 and 113, and not the version. Labels: `gpt5mini_v7_all`, `gpt5mini_v8_all`
+(`.gpt-5-mini.jsonl`); notes are left out for the test split so that it stays unread.
+
+| | Correct | Partially correct | Incorrect | Refused |
+|---|---:|---:|---:|---:|
+| Test, v7 | 86 of 129 (67%, 95% interval 58-74) | 41 | 1 | 1 |
+| Test, v8 | **100 of 129 (78%, 70-84)** | 29 | **0** | 0 |
+| Development, v7 | 44 of 65 (68%) | 19 | 0 | 2 |
+| Development, v8 | **53 of 65 (82%)** | 12 | 0 | 0 |
+
+- **Test split:** 30 gained, 16 lost (sign test p = 0.054). The gain is on the ClaimRAG questions (69 to 82 of 102);
+  the draft questions barely move (17 to 18 of 27).
+- **Cost:** 4,776 to 6,426 tokens per question over all model calls; median answer latency 7.8 to 9.0 s.
+- **Tried and left out:** a second call that checks the draft against the articles it cites. 55 instead of 53 of 65
+  (6 gained, 4 lost) for 50% more tokens and twice the latency.
+- **After the development run, before the test run:** the date check stopped flagging correct dates of other
+  provisions (Art. 73) and of the sentence after an entry-into-force date.
+- **Limits:** one run per version; the grader and the answers share a model. On the 65 development answers of v7, a
+  larger model (GPT-5.4) agreed with this grader on "correct or not" for 46 and was stricter overall (39 correct
+  instead of 44), so the levels are uncertain and the comparison is the useful part.
