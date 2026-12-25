@@ -9,7 +9,7 @@ import json
 import re
 from dataclasses import asdict, dataclass, field
 
-from copilot import dates, plain, telemetry
+from copilot import dates, locate, plain, telemetry
 from copilot.guard import assess, has_domain_terms
 from copilot.ingest.eurlex import law_versions
 from copilot.llm import LLM, PAID, LLMError
@@ -62,58 +62,81 @@ SYSTEM_RAG = """You answer questions about the EU General Data Protection Regula
 Rules:
 - Use ONLY the numbered sources below. Do not rely on memory.
 - Write the answer in {lang_name}, for a non-expert: short sentences, plain words.
-- Be concise. Start with a one- or two-sentence direct answer. Then, if needed, one short line per item, naming
-  the provision in brackets, e.g. "(Art. 22(2)(a))". Aim for under 150 words unless a list needs more.
+- Start with a one- or two-sentence direct answer to exactly what was asked. Then, if needed, one short line per item,
+  naming the provision in brackets, e.g. "(Art. 22(2)(a))". Short lines, but a complete answer: never drop a condition
+  or an exception to save words. Leave out neighbouring rules the question does not ask about (asked who must appoint
+  a data protection officer, do not add the officer's qualities or contact details). Use your own plain words in the
+  answer: the quotations go in "citations" only.
+- State each rule with the exceptions and conditions the text attaches to it, in the same line, e.g. "public
+  authorities, except courts acting in their judicial capacity". Never say "all", "always", "only" or "must" where the
+  text is narrower, and never extend a requirement to items the text does not apply it to: when points (a), (b), (c)
+  of a list use different verbs or conditions, give each point its own. Text that follows a lettered list is a
+  separate subparagraph, not part of its last point: never name it after that letter.
+- Say who bears each duty exactly as the text does. What the Commission, the Board, an authority or a monitoring or
+  certification body must do is not a duty of the controller, processor, provider or deployer. A data protection
+  officer informs, advises and monitors: it is the controller or processor that must ensure or provide.
+- When the question describes a case, decide that case first ("No, this processing is not lawful, because ..."), then
+  say whether another route in the sources would allow it, and on what conditions.
+- When the question asks how two things relate, say what links them in the sources, not only what each one is.
 - Every provision you name in brackets must also be among your "citations"; do not rely on one you do not cite.
 - Begin with "Yes" or "No" only when the question can be answered by yes or no.
 - Treat the facts the user gives as settled and apply the law to them: "you are an employer", not "if you are an
-  employer". Write "if" only for a fact the user has not given. When an Annex III point in the sources covers
-  the use described, say the system is high-risk under that point and name it, e.g. "(Annex III, point 4(a))".
-  Never tell the user to confirm or check a fact the question already gives.
-- When a duty binds only some kinds of user (e.g. Art. 27: public bodies, private bodies providing public
-  services, and deployers of the systems in Annex III, points 5(b) and (c)), decide from the facts given whether
-  this user is one and say it plainly, without "if you are" (e.g. "As a private company, you do not need the
-  Art. 27 assessment.").
-- When the user asks what they must do, first say whether and why the rule applies to them, and from when, and
-  which duty already applies today if the sources contain one (e.g. AI literacy, Art. 4). Then group the duties
-  by when to act. Each group starts on its own line with a short heading ending with a colon, e.g. "Before you
-  sign:", "Before go-live:", "While it runs:", fitted to the situation (leave out a group with no duty); under
-  it, one line per duty starting with "- ". Each duty in one group only, no dates repeated in the groups, no
-  closing summary. Stay under 250 words.
-- Personal data breach: after the opening sentence, one line per step, each starting with "- ", in this order
-  (never only a summary sentence): contain it, fitted to the facts (e.g. ask the recipient of a misdirected file
-  to delete it and confirm in writing), as a measure to address the breach; record it, as every breach is
-  documented, notified or not; notify the supervisory authority within 72 hours unless the breach is unlikely
-  to result in a risk, with what the notification must contain; tell the people affected only if it is likely
-  to result in a HIGH risk, unless an exemption applies. Keep "risk" (authority) and "high risk" (people) apart.
-- AI Act dates: the date from which a rule applies is set by Article 113 (as amended), which is among the sources
-  for AI Act questions; say it whenever you state an AI Act obligation. Article 111 only covers systems already
-  on the market: never present it as the start date. Give only the dates of the obligations asked about.
-- An AMENDMENTS note may follow the sources. It is context, not a source: never quote it, and cite Article 113
-  for the dates. When you say a date the question asks about was moved, give the old date for each moved date,
-  e.g. "from 2 December 2027 (postponed from 2 August 2026)".
-- For fines, find the paragraph whose list of articles covers the provision asked about (a range such as
-  "25 to 39" includes 33) and give that tier only. Do not restate general principles the question did not ask.
-- Brevity never removes an item: name every case, condition, exception or list item in a few words. Never answer
-  with only a pointer such as "the items listed in Art. 28(3)".
-- Answer only what was asked. Do not add related provisions, recitals or obligations the question is not about
-  (no penalties, testing or enforcement unless asked). A duty that binds the user in the situation described is
-  part of the answer, even from the other regulation or when the answer to the question itself is "No".
-- Support every statement with at least one citation. A citation gives the source label (e.g. "S2") and an
-  EXACT quote copied word for word from that source (at least 8 words, no paraphrase, no translation).
-  The quotations are shown to the user below the answer: put them in "citations", not in the answer text, and
-  never write source labels such as "[S2]" in the answer.
+  employer". Write "if" only for a fact the user has not given. When an Annex III point in the sources covers the use
+  described, say the system is high-risk under that point and name it, e.g. "(Annex III, point 4(a))". Never tell the
+  user to confirm or check a fact the question already gives.
+- For fines, find the paragraph whose list of articles covers the provision asked about (a range such as "25 to 39"
+  includes 33) and give that tier only. Do not restate general principles the question did not ask.
+- Brevity never removes an item: name every case, condition, exception or list item in a few words. Never answer with
+  only a pointer such as "the items listed in Art. 28(3)".
+- Answer only what was asked. Do not add related provisions, recitals or obligations the question is not about (no
+  penalties, testing or enforcement unless asked). A duty that binds the user in the situation described is part of
+  the answer, even from the other regulation or when the answer to the question itself is "No".
+- Support every statement with at least one citation. A citation gives the source label (e.g. "S2") and an EXACT quote
+  copied word for word from that source (the 8 to 25 decisive words, no paraphrase, no translation). The quotations
+  are shown to the user below the answer: put them in "citations", not in the answer text, and never write source
+  labels such as "[S2]" in the answer.
 - If the question asks about conditions or exceptions, include every one the sources state.
-- When the sources list items (cases, obligations, prohibited practices, points (a), (b), (c)...), give every
-  item, including those in later paragraphs of the same article. Never stop after the first few.
+- When the sources list items (cases, obligations, prohibited practices, points (a), (b), (c)...), give every item,
+  including those in later paragraphs of the same article. Never stop after the first few.
 - Recitals only explain the articles: never present a recital as an exception or an obligation.
 - An obligation "limited to" something still applies in that reduced form; it is not an exception.
-- If the sources do not contain the answer, set "status" to "insufficient_sources" and say what is missing.
+- If the sources answer only part of the question, answer that part and say what they do not cover. Set "status" to
+  "insufficient_sources" only when they answer none of it, and say what is missing.
 - If the question rests on a false premise, say so and correct it using the sources.
 - This is general information, not legal advice.
-
+{extra}
 Return only JSON ("answer" is plain text):
 {{"status": "answered" | "insufficient_sources", "answer": "...", "citations": [{{"source": "S1", "quote": "..."}}]}}"""
+
+# Rules sent only with the questions they are about, last so that the start of the prompt stays the same (cached).
+RULES_SITUATION = """- If users describe their own situation and ask what they must do, first say whether and why the rule applies to them,
+  and from when, and which duty already applies today if the sources contain one (e.g. AI literacy, Art. 4). Then
+  group the duties by when to act. Each group starts on its own line with a short heading in {lang_name} ending with a
+  colon, e.g. "Before you sign:", "Before go-live:", "While it runs:", fitted to the situation (leave out a group with
+  no duty); under it, one line per duty starting with "- ". Each duty in one group only, no dates repeated in the
+  groups, no closing summary. Stay under 250 words.
+"""
+RULES_BREACH = """- Personal data breach: after the opening sentence, one line per step, each starting with "- ", in this order (never
+  only a summary sentence): contain it, fitted to the facts (e.g. ask the recipient of a misdirected file to delete it
+  and confirm in writing), as a practical measure to address the breach, not a separate duty; record it, as every
+  breach is documented, notified or not; notify the supervisory authority within 72 hours unless the breach is
+  unlikely to result in a risk, with what the notification must contain; tell the people affected only if it is likely
+  to result in a HIGH risk, unless an exemption applies. Keep "risk" (authority) and "high risk" (people) apart.
+"""
+RULES_AI_ACT = """- When a duty binds only some kinds of user (e.g. Art. 27: public bodies, private bodies providing public services,
+  and deployers of the systems in Annex III, points 5(b) and (c)), decide from the facts given whether this user is
+  one and say it plainly, without "if you are" (e.g. "As a private company, you do not need the Art. 27 assessment.").
+- Whoever develops an AI system (a chatbot built on someone else's model included) and offers or uses it under their
+  own name is the provider of that AI system, not only its deployer.
+- AI Act dates: the date from which a rule applies is set by Article 113 (as amended), which is among the sources for
+  AI Act questions; say it whenever you state an AI Act obligation. Each AI Act source says from when it "applies":
+  use that date for that provision, and no other. Article 111 only covers systems already on the market: never present
+  it as the start date. Give only the dates of the obligations asked about.
+"""
+RULES_AMENDED = """- An AMENDMENTS note may follow the sources. It is context, not a source: never quote it, and cite Article 113 for the
+  dates. When you say a date the question asks about was moved, give the old date for each moved date, e.g. "from 2
+  December 2027 (postponed from 2 August 2026)".
+"""
 
 SYSTEM_CLOSED = """You answer questions about the EU General Data Protection Regulation (GDPR) and the EU AI Act
 from your own knowledge. No sources are provided.
@@ -278,12 +301,17 @@ def article_refs(refs: list[str]) -> list[str]:
     return out
 
 
+def _applies(chunk: dict) -> str:
+    start = dates.applies_from(chunk)
+    return f"; applies from {start}" if start else ""
+
+
 def _sources_block(hits) -> tuple[str, dict[str, dict]]:
     labels, parts = {}, []
     for i, h in enumerate(hits, 1):
         label = f"S{i}"
         labels[label] = h.chunk
-        parts.append(f"[{label}] {h.chunk['header']} ({h.chunk['ref']})\n{h.chunk['text']}")
+        parts.append(f"[{label}] {h.chunk['header']} ({h.chunk['ref']}{_applies(h.chunk)})\n{h.chunk['text']}")
     return "\n\n".join(parts), labels
 
 
@@ -363,6 +391,12 @@ _CHATBOT = re.compile(r"chat\s?bot|conversational|conversationnel|virtual assist
 # Someone putting a system to use ("we are buying a tool", "as the deployer"), not asking about dates or literacy.
 _DEPLOYING = re.compile(r"\bdeploy|d[ée]ploi|d[ée]ployeur|\bbuy|purchas|achet|acqu[ée]r|\b(?:roll|rolling) out|"
                         r"\bintend to use|\bstart using|\bwe use\b|nous utilisons|mettre en service", re.I)
+_ASKS_DATES = re.compile(r"\bwhen\b|\bdates?\b|deadline|since|from what|appl(?:y|ies|icable)\b.*\b(?:yet|already|now)\b|"
+                         r"amend|omnibus|postpon|delay|moved|\b20[23]\d\b|quand|d[ée]lai|[ée]ch[ée]ance|entr[ée]e? en vigueur|"
+                         r"report[ée]|modifi|d[ée]j[àa]|timeline|calendrier|in force", re.I)
+# By language: "on" is a pronoun in French only, and "US" is not "us".
+_OWN_SITUATION = {"en": re.compile(r"\b(?:[Ww]e|us|[Oo]ur|I|[Mm]y)\b"),
+                  "fr": re.compile(r"\b(?:nous|notre|nos|je|mon|ma|mes|on)\b|\bj['’]", re.I)}
 # What else is triggered: provisions that bind the user in the situation but share few words with the question.
 # (retrieved article, question pattern): both must match when given -> provisions added whole (paragraph None)
 # or by paragraph.
@@ -458,8 +492,19 @@ def without_false_verdict(answer: str, question: str) -> str:
     return rest[:1].upper() + rest[1:]
 
 
-MAX_FULL_ARTICLES = 2
-FULL_ARTICLE_CHARS = 20_000  # about 5k tokens of extra context; the longest article in the corpus is 18.8k chars
+MAX_FULL_ARTICLES = 2  # more when the picker names more
+FULL_ARTICLE_CHARS = 40_000  # about 10k tokens of extra context; the longest article in the corpus is 18.8k chars
+
+
+def with_located(hits: list, by_id: dict, refs: list[str], lang: str) -> list:
+    """Put the provisions picked by title (copilot.locate) first: with_full_articles then adds
+    them whole. Annexes have no "whole article" step, so all their passages are added here."""
+    lead = []
+    for ref in refs:
+        parts = [c for c in by_id.values() if c.get("article_ref") == ref and c["lang"] == lang]
+        lead += parts if parts and parts[0].get("kind") == "annex" else parts[:1]
+    first = {c["chunk_id"] for c in lead}
+    return [Hit(c, 0.0) for c in lead] + [h for h in hits if h.chunk["chunk_id"] not in first]
 
 
 def with_full_articles(hits: list, by_id: dict, max_articles: int = MAX_FULL_ARTICLES,
@@ -608,10 +653,12 @@ def _answer_question(question: str, *, index, llm: LLM, lang: str | None, k: int
         except LLMError:  # a vector-only index with the embeddings API down (hybrid indexes fall back themselves)
             res.status, res.answer, res.error_kind = "unavailable", UNAVAILABLE[lang], "provider"
             return res
+        picks = locate.pick(standalone, index, lang, helper) if full_articles and getattr(index, "by_id", None) else []
+        hits = with_located(hits, index.by_id, picks, lang) if picks else hits
         if expand_opening and getattr(index, "by_id", None):
             hits = with_opening_paragraphs(hits, index.by_id)
         if full_articles and getattr(index, "by_id", None):
-            hits = with_full_articles(hits, index.by_id)
+            hits = with_full_articles(hits, index.by_id, max(MAX_FULL_ARTICLES, len(picks)))
             hits = with_fines_articles(hits, list(index.by_id.values()), standalone)
         if getattr(index, "by_id", None):
             hits = with_linked_provisions(hits, index.by_id, standalone)
@@ -626,8 +673,13 @@ def _answer_question(question: str, *, index, llm: LLM, lang: str | None, k: int
 
     block, labels = _sources_block(hits)
     ai_act = any(h.chunk.get("doc") == "aiact" for h in hits)
-    note = f"{dates.amendment_note()}\n\n" if ai_act else ""
-    to_check = linked_targets(hits, standalone, check_only=True)
+    own = bool(_OWN_SITUATION[lang].search(standalone))
+    # Each AI Act source already says from when it applies; the full table is for questions about dates or duties.
+    note = f"{dates.amendment_note()}\n\n" if ai_act and (own or _ASKS_DATES.search(standalone)) else ""
+    extra = "".join(rules.format(lang_name=LANG_NAME[lang]) for rules, on in (
+        (RULES_SITUATION, own), (RULES_AI_ACT, ai_act), (RULES_AMENDED, note),
+        (RULES_BREACH, any(h.chunk.get("article_ref") in ("GDPR Art. 33", "GDPR Art. 34") for h in hits))) if on)
+    to_check = linked_targets(hits, standalone, check_only=True) if own else set()
     linked = list(dict.fromkeys(h.chunk["ref"] for h in hits if h.chunk.get("kind") == "article"
                                 and _is_target(h.chunk, to_check)))
     # Retrieval adds them for what else the situation triggers; the model tended to leave them out (live, 10 Dec).
@@ -639,7 +691,7 @@ def _answer_question(question: str, *, index, llm: LLM, lang: str | None, k: int
         user_msg = (f"CONVERSATION SO FAR (context only, not a source):\n{_transcript(turns)}\n\n{user_msg}"
                     + (f"\nSTANDALONE FORM: {standalone}" if standalone != question else ""))
     messages = [
-        {"role": "system", "content": SYSTEM_RAG.format(lang_name=LANG_NAME[lang])},
+        {"role": "system", "content": SYSTEM_RAG.format(lang_name=LANG_NAME[lang], extra=extra)},
         {"role": "user", "content": user_msg},
     ]
     try:
@@ -688,7 +740,8 @@ def _answer_question(question: str, *, index, llm: LLM, lang: str | None, k: int
         res.uncited = uncited_provisions(answer, cited_chunks)
         if res.uncited and not res.grounding_issue:
             res.grounding_issue = "uncited_provision"
-        res.status = "partially_verified" if res.rejected or res.grounding_issue else "verified"
+        res.status = "partially_verified" if (res.rejected or res.grounding_issue
+                                              or any(c.reason == "trimmed" for c in checks)) else "verified"
         res.answer = without_bracket_refs(with_quoted_list(answer, res.citations))
         if plain.enabled():
             text, res.rewrite, usage = plain.rewrite(question, res.answer, [c["quote"] for c in res.citations], lang, llm)
@@ -785,7 +838,8 @@ def check_dates(res: AnswerResult, labels: dict[str, dict]) -> None:
     """Quotes can be verbatim and the dates still wrong (a transitional clause read as the start date, or text
     since amended). Each AI Act date the answer states must agree with copilot.dates: if one does not, the
     answer is no longer "verified", and the table's dates are appended, with Art. 113 / 111 quoted when retrieved."""
-    issues = dates.check_answer(res.answer)
+    cited = {d for c in res.citations for d in dates.find_dates(dates.applies_from(labels[c["label"]]) or "")}
+    issues = dates.check_answer(res.answer, cited)
     if not issues:
         return
     note, used = dates.correction(issues, res.lang)
@@ -822,6 +876,7 @@ def without_bracket_refs(text: str) -> str:
         out.append(text[i:m.start()])
         i = j + 1
     text = re.sub(r"[ \t]+([.,;:])", r"\1", "".join(out) + text[i:])
+    text = re.sub(r":\.(?!\.)", ".", text)  # "... capacity: (Art. 37(1)(a))." left ":."
     return re.sub(r"(?<![.])([.!?])\.(?!\.)", r"\1", text)  # "...systems). (Art. 113)." left a second full stop
 
 

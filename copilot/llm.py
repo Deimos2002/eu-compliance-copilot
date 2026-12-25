@@ -72,7 +72,8 @@ def azure_base_url() -> str:
 
 class OpenAICompatLLM:
     def __init__(self, provider: str, model: str, *, timeout: float = 90, max_retries: int = 6, use_cache: bool = True,
-                 max_backoff_s: float = 60):
+                 max_backoff_s: float = 60, effort: str | None = None):
+        self.effort = effort  # reasoning effort of the gpt-5 models; None: "minimal"
         # Batch evaluations can wait out rate limits; an interactive request should fail fast instead
         # (the API lowers max_retries and max_backoff_s and falls back to an extractive answer).
         self.max_backoff_s = max_backoff_s
@@ -100,7 +101,7 @@ class OpenAICompatLLM:
         payload = {"model": self.model, "messages": messages, "temperature": 0.0, "max_tokens": max_tokens}
         if self.provider in PAID and REASONING_MODEL.match(self.model):
             payload = {"model": self.model, "messages": messages, "max_completion_tokens": max_tokens,
-                       "reasoning_effort": os.environ.get("OPENAI_REASONING_EFFORT") or ("minimal" if self.model.startswith("gpt-5") else "low")}
+                       "reasoning_effort": os.environ.get("OPENAI_REASONING_EFFORT") or self.effort or ("minimal" if self.model.startswith("gpt-5") else "low")}
         if json_mode:
             payload["response_format"] = {"type": "json_object"}
         if "gpt-oss" in self.model:
@@ -276,7 +277,8 @@ def from_env(role: str = "answer") -> LLM:
         prefix = "LLM"
     provider = os.environ.get(f"{prefix}_PROVIDER", "azure")
     model = os.environ.get(f"{prefix}_MODEL", "gpt-5-mini")
-    llm: LLM = OpenAICompatLLM(provider, model)
+    # Answers think a little (complete lists, exceptions); the short helper calls do not need to.
+    llm: LLM = OpenAICompatLLM(provider, model, effort="low" if role == "answer" else None)
     if role == "judge":
         return llm
     if provider in PAID and os.environ.get("LLM_DAILY_TOKENS"):

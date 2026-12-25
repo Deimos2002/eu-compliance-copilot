@@ -149,7 +149,8 @@ TOPICS = {
     "penalties": r"penalt|\bfines?\b|sanction|amendes?\b",
     "entry_into_force": r"entry into force|entered into force|entre(?:ra)? en vigueur",
     # Weakest: a sentence about chapters or the whole Regulation restates Art. 113 (see topics_of).
-    "schedule": r"\bchapters?\b|\bchapitres?\b|this regulation|the (?:rest of the |whole )?(?:regulation|ai act)\b|"
+    # Art. 78 and 102 to 110 have their own dates in Art. 113 and are named on their own when its schedule is listed.
+    "schedule": r"\bart(?:icle)?s?\.? ?(?:78|102)\b|\bchapters?\b|\bchapitres?\b|this regulation|the (?:rest of the |whole )?(?:regulation|ai act)\b|"
                 r"\ble (?:present |reste du )?reglement\b|texte entier|\bart(?:icle)?\.? ?113\b",
 }
 SCHEDULE = "schedule"
@@ -171,7 +172,7 @@ _DATE = re.compile(
 # "applies from the entry into force" without a date: the AI Act's own entry into force.
 _FROM_ENTRY = re.compile(r"(?:from|since|as from|a partir de|des|depuis)\s+(?:the |its |l.|son |sa )?"
                          r"(?:regulation.s |ai act.s )?(?:entry into force|entree en vigueur)")
-_SENTENCE = re.compile(r"(?<=[.;!?])\s+|\n+")
+_SENTENCE = re.compile(r"(?<=[.;!?])(?<![Aa]rt\.)\s+|\n+")  # "Art. 78" does not end a sentence
 _PAREN = re.compile(r"\([^()]*\)")
 _QUOTED = re.compile(r"«[^»]*»|“[^”]*”|\"[^\"\n]*\"")  # the law quoted verbatim is not a claim of the answer
 # A sentence saying a date was moved may name the old one ("postponed from 2 August 2026 to 2 December 2027").
@@ -201,6 +202,26 @@ def amendment_note() -> str:
         "obligation, including the transparency duties of Article 50 (Chapter IV), applies from its own date below.",
         *(f"- {_cap(m.what['en'])} ({m.provision})." for m in MILESTONES),
     ])
+
+
+def applies_from(chunk: dict) -> str | None:
+    """When an AI Act provision applies (Art. 113), in words: Art. 113 names chapters and sections, which the model
+    cannot see from an article number (it dated Art. 73, Chapter IX, like the high-risk rules of Chapter III)."""
+    m = re.match(r"AI Act Art\. (\d+)([a-z]*)(\(5\))?", chunk.get("ref") or "")
+    if not m or int(m[1]) > 110:  # Art. 111 and 113 set the dates themselves
+        return None
+    n = int(m[1])
+    if m[2]:  # inserted by the amending Regulation
+        return "27 July 2026"
+    if n == 6 and m[3]:
+        return "2 August 2026"
+    if n <= 5:
+        return "2 February 2025" + ("; points (ba) and (bb), (1a) and (1b): 2 December 2026" if n == 5 else "")
+    if n <= 27:
+        return "2 December 2027 for Annex III systems, 2 August 2028 for Annex I systems"
+    if n <= 39 or 51 <= n <= 56 or 64 <= n <= 70 or n in (78, 99, 100):
+        return "2 August 2025"
+    return "27 July 2026" if 102 <= n <= 110 else "2 August 2026"
 
 
 def find_dates(text: str) -> list[dt.date]:
@@ -242,8 +263,10 @@ class DateIssue:
         return {"sentence": self.sentence, "date": self.date, "topics": self.topics, "expected": self.expected}
 
 
-def check_answer(answer: str) -> list[DateIssue]:
-    """Sentences that state a date for a known AI Act topic that the table does not give for it."""
+def check_answer(answer: str, cited: set[dt.date] | frozenset[dt.date] = frozenset()) -> list[DateIssue]:
+    """Sentences that state a date for a known AI Act topic that the table does not give for it.
+    cited: start dates of the provisions the answer quotes. A sentence that names no topic itself ("This applies from
+    2 August 2026", in an answer on reporting incidents, Art. 73) may be about one of them."""
     issues: list[DateIssue] = []
     seen: set[str] = set()
     sentences = [s for s in (s.strip() for s in _SENTENCE.split(_QUOTED.sub(" ", answer))) if s]
@@ -254,14 +277,17 @@ def check_answer(answer: str) -> list[DateIssue]:
         topics = topics_of(_FROM_ENTRY.sub(" ", fold(sentence)))
         if topics == {SCHEDULE}:  # "This obligation applies from ... (Chapters I and II ...)": an aside, not the subject
             topics = topics_of(_PAREN.sub(" ", _FROM_ENTRY.sub(" ", fold(sentence))))
-        seen |= topics - {SCHEDULE}
+        seen |= topics - {SCHEDULE, "entry_into_force"}  # one event: the next sentences are about something else
         if not topics and sentence.endswith(":") and i + 1 < len(sentences):
             # A heading ("Already in force from 2 February 2025:") is about the items under it, not what came before.
             topics = topics_of(fold(sentences[i + 1]))
+        inherited = not topics
         topics = topics or set(seen)  # "This applies from ..." is about what the answer named before
         if not topics or topics == {SCHEDULE}:  # nothing to check, or a restatement of Art. 113's own schedule
             continue
-        ok = set().union(*(allowed(t) for t in topics))
+        ok = set().union(*(allowed(t) for t in topics), cited if inherited else ())
+        if "entry_into_force" in topics and re.search(r"\bappl", fold(sentence)):
+            ok |= allowed("general")  # "entered into force in 2024 and mostly applies from 2 August 2026"
         if _SUPERSEDED_TALK.search(fold(sentence)):
             ok |= set().union(*(superseded(t) for t in topics))
         issues += [DateIssue(sentence[:300], d.isoformat(), sorted(topics), sorted(x.isoformat() for x in ok))

@@ -14,8 +14,12 @@ from __future__ import annotations
 import re
 import unicodedata
 from dataclasses import dataclass
+from difflib import SequenceMatcher
 
 MIN_QUOTE_WORDS = 5
+# A long quote with a slip in it ("trimmed"): its longest verbatim run is kept when it has this many words and makes up
+# this share of the quote. The answer is still shown as partially verified only.
+MIN_RUN_WORDS, MIN_RUN_SHARE = 10, 0.4
 _QUOTES = str.maketrans({"’": "'", "‘": "'", "`": "'", "“": '"', "”": '"', "«": '"', "»": '"', " ": " "})
 # Hyphen lookalikes (GPT models write "well‑informed" with U+2011; NFKC turns it into U+2010): all become "-".
 _QUOTES.update({ord(c): "-" for c in "‐‑‒−"})
@@ -39,6 +43,17 @@ class CitationCheck:
     ref: str | None = None
 
 
+def verbatim_run(quote: str, text: str) -> tuple[int, int] | None:
+    """(start, end) in ``text`` of the longest run of the quote's words found there, None if it is too short."""
+    words = list(re.finditer(r"\S+", text))
+    clean = lambda w: normalize(w).strip(" .;,:()\"'")  # noqa: E731
+    asked, found = [clean(w) for w in _EMPHASIS.sub("", quote).split()], [clean(w[0]) for w in words]
+    m = SequenceMatcher(None, asked, found, autojunk=False).find_longest_match()
+    if m.size < max(MIN_RUN_WORDS, MIN_RUN_SHARE * len(asked)):
+        return None
+    return words[m.b].start(), words[m.b + m.size - 1].end()
+
+
 def check_citation(label: str, quote: str, sources: dict[str, dict]) -> CitationCheck:
     chunk = sources.get(label)
     if chunk is None:
@@ -57,7 +72,12 @@ def check_citation(label: str, quote: str, sources: dict[str, dict]) -> Citation
         needle = normalize(frag).strip(" .;,:\"'")
         idx = haystack.find(needle, pos)
         if idx < 0:
-            base.reason = "quote_not_in_source"
+            run = verbatim_run(quote, text)
+            base.reason = "trimmed" if run else "quote_not_in_source"
+            if run:
+                base.valid, base.quote = True, text[run[0]:run[1]]
+                if chunk.get("kind") == "annex":
+                    base.ref = annex_ref(chunk["ref"], normalize(text[:run[0]]))
             return base
         spans.append((idx, idx + len(needle)))
         pos = idx + len(needle)
