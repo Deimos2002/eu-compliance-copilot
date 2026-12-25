@@ -10,6 +10,7 @@ import hashlib
 import json
 import os
 import sqlite3
+import threading
 import time
 from dataclasses import dataclass, field
 from typing import Protocol
@@ -56,6 +57,7 @@ class APIEmbedder:
         self.max_retries = max_retries
         CACHE.mkdir(exist_ok=True)
         self._db = sqlite3.connect(CACHE / "llm.sqlite", check_same_thread=False)
+        self._db_lock = threading.Lock()  # requests run in parallel threads and share this connection
         self._db.execute("CREATE TABLE IF NOT EXISTS emb_cache (key TEXT PRIMARY KEY, vec TEXT)")
 
     def _key_for(self, text: str) -> str:
@@ -94,15 +96,17 @@ class APIEmbedder:
         for i in range(0, len(keys), 500):
             part = keys[i : i + 500]
             q = f"SELECT key, vec FROM emb_cache WHERE key IN ({','.join('?' * len(part))})"
-            found.update({k: json.loads(v) for k, v in self._db.execute(q, part)})
+            with self._db_lock:
+                rows = self._db.execute(q, part).fetchall()
+            found.update({k: json.loads(v) for k, v in rows})
         todo = [(k, t) for k, t in zip(keys, texts, strict=True) if k not in found]
         for i in range(0, len(todo), BATCH):
             batch = todo[i : i + BATCH]
             vecs = self._call([t for _, t in batch])
             for (k, _), v in zip(batch, vecs, strict=True):
                 found[k] = v
-            self._db.executemany("INSERT OR REPLACE INTO emb_cache VALUES (?, ?)", [(k, json.dumps(v)) for (k, _), v in zip(batch, vecs, strict=True)])
-            self._db.commit()
+            with self._db_lock, self._db:  # commits, or rolls back on error
+                self._db.executemany("INSERT OR REPLACE INTO emb_cache VALUES (?, ?)", [(k, json.dumps(v)) for (k, _), v in zip(batch, vecs, strict=True)])
             print(f"  embedded {min(i + BATCH, len(todo))}/{len(todo)}", flush=True)
         return [found[k] for k in keys]
 

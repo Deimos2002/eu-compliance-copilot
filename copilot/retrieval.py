@@ -143,7 +143,8 @@ class VectorIndex:
 
     def search(self, query: str, lang: str, k: int = 6) -> list[Hit]:
         qv = json.dumps(self.embedder.embed([query])[0], separators=(",", ":"))
-        rows = self.con.execute(  # vector passed as text and cast in SQL: binding a float list is slow
+        # A cursor per search: the connection holds a single result, which parallel requests would overwrite.
+        rows = self.con.cursor().execute(  # vector passed as text and cast in SQL: binding a float list is slow
             f"SELECT chunk_id, array_cosine_similarity(vec, ?::VARCHAR::FLOAT[{self.dim}]) AS s "
             "FROM emb WHERE lang = ? ORDER BY s DESC LIMIT ?",
             [qv, lang, k],

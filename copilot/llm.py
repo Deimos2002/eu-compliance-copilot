@@ -87,6 +87,7 @@ class OpenAICompatLLM:
             raise LLMError(f"{key_var} is not set (add it to .env)")
         self.timeout, self.max_retries = timeout, max_retries
         self._db = None
+        self._db_lock = threading.Lock()  # requests run in parallel threads and share this connection
         if use_cache:
             CACHE.mkdir(exist_ok=True)
             self._db = sqlite3.connect(CACHE / "llm.sqlite", check_same_thread=False)
@@ -106,7 +107,8 @@ class OpenAICompatLLM:
             payload["reasoning_effort"] = "low"  # reasoning tokens count against output and free-tier quotas
         key = self._cache_key(payload)
         if self._db is not None:
-            row = self._db.execute("SELECT value FROM cache WHERE key = ?", (key,)).fetchone()
+            with self._db_lock:
+                row = self._db.execute("SELECT value FROM cache WHERE key = ?", (key,)).fetchone()
             if row:
                 return Completion(**json.loads(row[0]) | {"cached": True})
 
@@ -163,8 +165,8 @@ class OpenAICompatLLM:
             )
             if self._db is not None:
                 stored = {k: v for k, v in comp.__dict__.items() if k != "cached"}
-                self._db.execute("INSERT OR REPLACE INTO cache VALUES (?, ?, ?)", (key, json.dumps(stored), time.time()))
-                self._db.commit()
+                with self._db_lock, self._db:  # commits, or rolls back on error
+                    self._db.execute("INSERT OR REPLACE INTO cache VALUES (?, ?, ?)", (key, json.dumps(stored), time.time()))
             return comp
         raise LLMError(f"{self.provider}: retries exhausted")
 
