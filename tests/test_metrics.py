@@ -11,6 +11,15 @@ def test_only_real_answers_count_as_answered():
     assert summarize("rag", rows)["answerable"]["answered_rate"] == 0.25
 
 
+def test_completion_excludes_partial_answers_and_accounts_for_all_repair_calls():
+    usage = {"input_tokens": 1, "review": {"input_tokens": 2}, "repair": {"input_tokens": 3, "review": {"input_tokens": 4}}}
+    rows = [_row("verified") | {"coverage": c, "elapsed_s": i} for i, c in enumerate(("complete", "partial", "conditional"), 1)]
+    rows[0].update(usage=usage, correction="incomplete")
+    s = summarize("rag", rows + [_row("unverified")])
+    assert s["answerable"]["completion_rate"] == .25 and s["answerable"]["corrected_complete"] == 1
+    assert s["end_to_end_s"] == {"median": 2, "p95": 3} and s["tokens"]["input"] == 10
+
+
 def test_provider_outages_are_errors_and_every_status_is_counted():
     rows = [_row("verified"), _row("unavailable"), _row("error"), _row("off_topic", "unanswerable")]
     s = summarize("rag", rows)

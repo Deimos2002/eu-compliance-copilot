@@ -1,0 +1,53 @@
+"""Small live paired smoke test. Keep raw results in .cache; respect the public request limits."""
+import json
+import sys
+import time
+from pathlib import Path
+
+import httpx
+
+from copilot.config import CHUNKS
+from copilot.lakehouse import read_chunks
+from copilot.verify import check_citations
+
+HOST = "https://copilot-api.ashyisland-fb3eded8.italynorth.azurecontainerapps.io"
+CASES = {
+    "effects-fr": ("fr", "Le RGPD permet-il de refuser une décision prise uniquement par un traitement automatisé ?"),
+    "terms-en": ("en", "Under GDPR, what must a contract between a controller and a processor include?"),
+    "death-fr": ("fr", "Un incident grave lié à un système d’IA à haut risque a causé un décès. Quel est le délai de notification du fournisseur ?"),
+    "bot": ("en", "Under the AI Act, must providers tell people that they are chatting with AI?"),
+    "scope": ("fr", "Quelle est la durée de conservation des vidéos imposée par la loi nationale française ?"),
+    "breach": ("en", "How quickly must a personal data breach be notified to the supervisory authority?"),
+    "risk": ("fr", "Le classement des candidatures par IA relève-t-il des systèmes à haut risque ?"),
+    "premise": ("en", "Does GDPR give a controller 30 days to report a personal data breach to the authority?"),
+}
+for row in Path(__file__).with_name("benchmarks").joinpath("claim-failures.jsonl").read_text("utf8").splitlines():
+    case = json.loads(row)
+    CASES[case["id"]] = case["lang"], case["question"]
+
+
+def main(run, *ids):
+    chunks = {c["chunk_id"]: c for c in read_chunks(CHUNKS)}
+    out = Path(".cache") / run
+    out.mkdir(parents=True, exist_ok=True)
+    with httpx.Client(base_url=HOST, timeout=100) as api:
+        assert api.get("/api/health").raise_for_status().json()["ready"]
+        for key in ids:
+            lang, question = CASES[key]
+            start = time.monotonic()
+            result = api.post("/api/ask", json={"lang": lang, "question": question}).raise_for_status().json()
+            result["elapsed"] = round(time.monotonic() - start, 2)
+            (out / f"{key}.json").write_text(json.dumps(result, ensure_ascii=False), "utf8")
+            cites = result["citations"]
+            checks = check_citations([dict(source=c["label"], quote=c["quote"]) for c in cites],
+                                     {c["label"]: chunks[c["chunk_id"]] for c in cites})
+            assert all(c.valid and c.reason == "ok" for c in checks)
+            if result["status"] in ("verified", "partially_verified"):
+                assert cites and result["claim_check"] == "supported"
+                assert len(result["line_sources"]) == len([s for s in result["answer"].splitlines() if s.strip()])
+                assert all(g and set(g) <= {c["label"] for c in cites} for g in result["line_sources"])
+            print(key, result["status"], result["claim_check"], result["elapsed"], len(cites), flush=True)
+
+
+if __name__ == "__main__":
+    main(*sys.argv[1:])

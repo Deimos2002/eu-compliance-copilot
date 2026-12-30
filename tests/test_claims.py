@@ -2,6 +2,7 @@ import json
 
 import pytest
 
+from copilot import guides
 from copilot.answer import AnswerResult, answer_question, with_linked_provisions, without_bracket_refs
 from copilot.claims import issue, screen
 from copilot.config import CHUNKS, EVAL_DIR
@@ -33,6 +34,34 @@ def test_scope_and_deadline_controls():
     assert without_bracket_refs("Les mesures (sécurité) (Art. 28(3))).") == "Les mesures (sécurité)."
 
 
+@pytest.mark.parametrize("q,answer,expected", [
+    ("Death?", "On death, report within ten days instead of the usual 15 days.", None),
+    ("Quel délai en cas de décès ?", "Dans les 10 jours au lieu de 15 jours.", None),
+    ("When must I report a death?", "Within 12 days.", "incident"),
+    ("Un décès ?", "Dans les douze jours.", "incident"),
+    ("Death?", "Within 15 days.", "incident"),
+    ("Death?", "Death: ten days. Death: 12 days.", "incident"),
+    ("Death?", "Death: 10 hours.", "incident"),
+    ("Décès ?", "Dans les dix heures.", "incident"),
+    ("Timing?", "Death: 10 days, widespread infringement: 2 days.", None),
+    ("Timing?", "Death: 2 days, widespread infringement: 10 days.", "incident"),
+    ("Quel délai pour une violation à grande échelle ?", "Quinze jours.", "incident"),
+    ("Quel délai pour une violation à grande échelle ?", "Deux jours.", None),
+    ("Widespread infringement?", "Within 10 days.", "incident"),
+    ("What is the general rule?", "Report within 15 days.", None),
+])
+def test_limit_association(q, answer, expected):
+    assert issue(q, answer, {"AI Act Art. 73"}) == expected
+
+
+def test_material_terms_accept_rewording():
+    assert issue("What must the contract contain?", "Obligations and the rights of the controller; right to object.",
+                 {"GDPR Art. 28"}) is None
+    assert issue("Que doit prévoir le contrat ?", "Les droits ainsi que les obligations et la possibilité de s’opposer.",
+                 {"GDPR Art. 28"}) is None
+    assert issue("Which safeguards for automated decisions?", "Human intervention.", {"GDPR Art. 22"}) is None
+
+
 def ask(reviewer):
     model = FakeLLM(lambda _: json.dumps({"answer": "Document the breach.\nRecord the facts.",
                                          "citations": [{"source": "S1", "quote": QUOTE}]}))
@@ -60,6 +89,78 @@ def test_review_failure_withholds_claim_and_shows_law(reply):
     assert result.status == "unverified" and not result.citations
     assert "Document the breach" not in result.answer and "private" not in result.answer
     assert result.extracts[0]["text"] == QUOTE
+
+
+@pytest.mark.parametrize("outcome", ["complete", "partial", "conditional", "bad_quote", "bad_label", "refused",
+                                     "rejected", "offline", "invalid"])
+def test_one_repair_has_to_pass_both_checks(outcome):
+    def generate(messages):
+        repairing = "REPAIR:" in messages[-1]["content"]
+        if repairing:
+            assert "missing actor" in messages[-1]["content"] and QUOTE in messages[-1]["content"]
+            if outcome == "offline":
+                raise LLMError("unavailable")
+            if outcome == "invalid":
+                return "[]"
+        return json.dumps({"status": "insufficient_sources" if repairing and outcome == "refused" else "answered",
+                           "answer": "The controller documents the facts." if repairing else "Suspect first draft.",
+                           "citations": [{"source": "S1", "quote": "invented" if repairing and outcome == "bad_quote" else QUOTE}]})
+
+    def review(messages):
+        if "Suspect first" in messages[-1]["content"] or outcome == "rejected":
+            return '{"verdict":"incomplete","fix":"missing actor"}'
+        return json.dumps({"verdict": "supported", "coverage": "complete" if outcome == "bad_label" else outcome,
+                           "sources": [["S2" if outcome == "bad_label" else "S1"]]})
+
+    model, reviewer = FakeLLM(generate), FakeLLM(review)
+    res = answer_question("Document a breach?", index=BM25Index([CHUNK]), llm=model, reviewer=reviewer)
+    assert len(model.calls) == 2 and res.correction == "incomplete"
+    assert "Suspect first" not in str(res.to_dict()) and "missing actor" not in str(res.to_dict())
+    if outcome in ("complete", "partial", "conditional"):
+        assert res.status == "verified" and res.coverage == outcome and res.line_sources == [["S1"]]
+        assert res.answer == "The controller documents the facts." and len(reviewer.calls) == 2
+        assert "review" in res.usage and "review" in res.usage["repair"]
+    else:
+        assert res.status == "unverified" and not res.citations and not res.coverage and res.extracts
+        assert "The controller documents the facts." not in res.answer
+        assert len(reviewer.calls) == (2 if outcome in ("bad_label", "rejected") else 1)
+
+
+def test_no_retry_for_review_outage_or_partial_support():
+    for reply in ("{}", '{"verdict":"supported","coverage":"partial","sources":[["S1"],["S1"]]}'):
+        reviewer = FakeLLM(lambda _, reply=reply: reply)
+        result = ask(reviewer)
+        assert result.correction is None and len(reviewer.calls) == 1
+        assert result.coverage != "complete"
+
+
+@pytest.mark.skipif(not CHUNKS.exists(), reason="run python -m copilot.ingest")
+def test_bilingual_drafts_require_sources_and_review():
+    from copilot.index import build_index
+    index = build_index("bm25_div")
+    cases = [(r["question"], r["lang"]) for r in BASELINE] + [
+        ("Le RGPD permet-il de refuser une décision automatisée ?", "fr"),
+        ("What must a data processor agreement under GDPR cover?", "en"),
+        ("Quand le fournisseur d’IA à haut risque doit-il signaler un incident grave ?", "fr"),
+    ]
+
+    def check(messages):
+        payload = json.loads(messages[-1]["content"])
+        assert all(label in payload["law"] for label in payload["cited"])
+        return json.dumps({"verdict": "supported", "coverage": "complete",
+                           "sources": [payload["cited"] for _ in payload["lines"]]})
+    for q, lang in cases:
+        reviewer = FakeLLM(check)
+        res = answer_question(q, lang=lang, index=index, llm=FakeLLM(lambda _: pytest.fail("unexpected generation")),
+                              reviewer=reviewer)
+        assert res.status == "verified" and res.coverage == "complete" and len(reviewer.calls) == 1
+        assert res.usage["guide"] and len(res.citations) in (4, 5, 8)
+        source = res.sources[0]["chunk_id"]
+        assert guides.draft(q, lang, index.by_id | {source: index.by_id[source] | {"text": "amended"}}) is None
+    for q in ("What if our processor contract is verbal?", "What is the deadline for death?",
+              "What must a processor contract include under GDPR and the AI Act?",
+              "When must a provider report a high-risk AI serious incident involving critical infrastructure?"):
+        assert guides.topic(q) is None
 
 
 @pytest.mark.skipif(not CHUNKS.exists(), reason="run python -m copilot.ingest")

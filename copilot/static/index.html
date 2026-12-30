@@ -259,7 +259,8 @@ const T = {
     noPii: "Ne saisissez pas de données personnelles",
     disclaimer: "Système d'IA. Information générale, pas un avis juridique.",
     replace: "Remplacer votre brouillon par cet exemple ?", quotes: "Citations",
-    checked: "Un second contrôle par IA a comparé la réponse aux passages cités. Aucune validation juridique humaine.",
+    checked: "Une IA a comparé la réponse aux passages cités. Aucune validation juridique humaine.",
+    coverage: {partial: "Réponse partielle : les sources ne couvrent pas toute la question.", conditional: "La réponse dépend d’une précision de votre part."},
     withheld: "Conclusion non affichée", evidence: "Passages officiels", basis: "Sources par ligne",
     suggestions: ["Dans quel délai faut-il notifier une violation de données à l'autorité de contrôle ?",
                   "Un chatbot doit-il indiquer aux utilisateurs qu'il est une IA ?",
@@ -303,7 +304,8 @@ const T = {
     noPii: "Do not enter personal data",
     disclaimer: "AI system. General information, not legal advice.",
     replace: "Replace your draft with this example?", quotes: "Quotations",
-    checked: "A second AI check compared the answer with the cited passages. No human legal review.",
+    checked: "An AI check compared the answer with the cited passages. No human legal review.",
+    coverage: {partial: "Partial answer: the sources do not cover the whole question.", conditional: "The answer depends on a detail you can clarify."},
     withheld: "Conclusion withheld", evidence: "Official passages", basis: "Sources by line",
     suggestions: ["How quickly must a personal data breach be notified to the supervisory authority?",
                   "Must a chatbot tell users that it is an AI?",
@@ -544,6 +546,7 @@ function answerMsg(d, retry) {
     ${d.standalone_question ? `<p class="side">${t.interp} ${esc(d.standalone_question)}</p>` : ""}
     ${(d.redactions || []).length ? `<p class="side">${t.redacted} <b>${d.redactions.map((c) => esc(t.cats[c] || c)).join(", ")}</b></p>` : ""}
     ${withheld ? `<p class="side bad"><b>${t.withheld}</b></p>` : (good && !dates) || ["about", "clarify", "off_topic"].includes(st) ? "" : `<p class="side${["error", "unverified"].includes(st) || dates ? " bad" : ""}"><b>${esc(t.status[st] || st)}.</b> ${st === "unavailable" && !d.extracts?.length ? "" : esc(verdict) + "."}</p>`}
+    ${good && t.coverage[d.coverage] ? `<p class="side">${esc(t.coverage[d.coverage])}</p>` : ""}
     <div class="md" lang="${l}">${md(d.answer)}</div>
     ${cites.length ? `<details class="quotes"><summary>${t.quotes} (${cites.length})</summary>${cites.map(c => `<blockquote lang="${l}"><b>${esc(refName(c.ref))}</b>${esc(c.quote)}</blockquote>`).join("")}</details>` : ""}
     ${basis ? `<details class="quotes"><summary>${t.basis}</summary><ol style="padding-left: 1.5em">${basis}</ol></details>` : ""}

@@ -204,9 +204,11 @@ def create_app(index: BM25Index | None = None, llm=None, limiter: ratelimit.Rate
         rid, t0 = uuid.uuid4().hex[:8], time.monotonic()
         res = answer_question(body.question, index=get_index(), llm=get_llm(), lang=body.lang, guard=True,
                               history=[t.model_dump() for t in body.history], helper=get_helper(), reviewer=get_llm())
-        review = res.usage.get("review", {})
+        repair = res.usage.get("repair", {})
+        review = repair.get("review", res.usage.get("review", {}))
         if res.claim_check:
-            log.info("review id=%s result=%s tokens_in=%s tokens_out=%s latency=%s", rid, res.claim_check,
+            log.info("review id=%s result=%s coverage=%s correction=%s tokens_in=%s tokens_out=%s latency=%s",
+                     rid, res.claim_check, res.coverage, res.correction,
                      review.get("input_tokens", 0), review.get("output_tokens", 0), review.get("latency_s", 0))
         # Never the question or answer text: lengths, counts, statuses, the model and token usage only.
         log.info("ask id=%s lang=%s qlen=%d turns=%d status=%s latency=%.2fs model=%s tokens_in=%s tokens_out=%s "

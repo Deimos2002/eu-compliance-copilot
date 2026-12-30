@@ -18,9 +18,12 @@ Use only the supplied law. Check every claim in every line against the full pass
 Reject a wrong actor, threshold, scope, trigger, date, time limit, contradictory deadline, missing material exception
 or advice presented as a duty. A matching quotation alone proves none of these. Check whether the answer addresses
 the question. If a necessary fact is unknown, require conditional guidance or a clarifying question.
-Return JSON only. For a material problem return {"verdict":"unsupported"} or {"verdict":"incomplete"}.
-Otherwise return {"verdict":"supported","sources":[["S1"],["S2","S3"]]} with exactly one nonempty list per
+Ignore stylistic differences. For a material problem return JSON {"verdict":"unsupported" or "incomplete",
+"fix":"one precise correction with source labels"}. Distinguish a missing exception from an irrelevant one.
+For supported prose return {"verdict":"supported","coverage":"complete","sources":[["S1"],["S2","S3"]]} with exactly one nonempty list per
 answer line in order. Use only labels in cited, including for headings (use the sources of their items).
+Use coverage "partial" if only a separable part can be answered and the gap is stated, or "conditional"
+if the answer gives conditional guidance and asks for a decisive fact. Reject irrelevant generic answers.
 If a line lacks support from cited passages, reject the answer."""
 
 MESSAGES = {
@@ -40,37 +43,56 @@ MESSAGES = {
         "I couldn’t support the full conclusion with the cited law. Check the original provisions before acting.",
         "Les textes cités ne suffisent pas à confirmer la conclusion. Consultez les dispositions originales avant d’agir."),
     "incomplete": (
-        "A condition or exception may be missing. Which role do you have, and what decision are you making?",
-        "Une condition ou une exception peut manquer. Quel est votre rôle et quelle décision devez-vous prendre ?"),
+        "I couldn’t verify every condition. The passages below show what I could establish.",
+        "Je n’ai pas pu vérifier toutes les conditions. Voici les passages que j’ai pu retrouver."),
 }
+
+_DEATH = r"\b(?:death|dies|died|fatality|deces|mort|decede)\b"
+_URGENT = r"widespread infringement|infraction de grande ampleur|violation a grande echelle|infrastructure"
+_TIME = re.compile(r"\b(\d+|one|two|ten|twelve|fifteen|un|deux|dix|douze|quinze)[ -]?(days?|jours?|h|hours?|heures?)\b")
+_DAYS = {"two": "2", "deux": "2", "ten": "10", "dix": "10", "fifteen": "15", "quinze": "15"}
+
+
+def _wrong_limit(q: str, a: str) -> bool:
+    """Compare incident limits within a clause, ignoring explicitly contrasted limits."""
+    for part in re.split(r"[\n;!?]|\.\s+(?!\d)|,\s*(?=" + _DEATH + "|" + _URGENT + r"|critical infrastructure)", a):
+        part = re.split(r"\b(?:instead of|rather than|au lieu de|plutot que|et non|not the usual|not (?=\d))\b", part)[0]
+        for value, unit in _TIME.findall(part):
+            if value == "7" and re.search(r"authority|autorite", part) and re.search(r"mesures|measures", part):
+                continue  # paragraph 8 is a different actor and clock
+            days = _DAYS.get(value, value)
+            if unit.startswith("h"):
+                return True  # do not convert calendar days into a fixed number of hours
+            event = part if re.search(_DEATH + "|" + _URGENT, part) else q
+            if re.search(_DEATH, event):
+                if days != "10":
+                    return True
+            elif re.search(_URGENT, event):
+                if days != "2" or re.search(r"(?:or|ou) (?:a |un )?(?:serious incident|incident grave)\b(?!.*infrastructure)", part):
+                    return True
+            elif days != "15":
+                return True
+    return False
 
 
 def issue(question: str, answer: str, refs: set[str]) -> str | None:
     """Conservative EN/FR omission checks. Passing these rules is not a legal opinion."""
     q, a = fold(question), fold(answer)
-    if "GDPR Art. 22" in refs and re.search(r"automat|art(?:icle)?\.? 22", q):
-        if not (re.search(r"legal (?:effect|consequence|impact)|(?:effet|consequence)s? juridique", a)
-                and re.search(r"signific|similar|similair|comparabl", a)):
+    if "GDPR Art. 22" in refs and re.search(r"automat|art(?:icle)?\.? 22", q) and not re.search(
+            r"which safeguards|quelles garanties|human intervention|intervention humaine|art(?:icle)?\.? 22\s*\([234]", q):
+        if not (re.search(r"legal (?:effect|consequence|impact)|(?:effet|consequence|impact)s? juridique|affects? .*legal rights", a)
+                and re.search(r"signific|similar|similair|comparabl|equally serious|importance", a)):
             return "effects"
     if "GDPR Art. 28" in refs and re.search(r"contrac|contrat|agreement", q) and re.search(
             r"what.*(?:contain|include|must|should|require)|checklist|que doit|quelles? clauses|mentions obligatoires", q):
-        if not (re.search(r"(?:rights?|droits?) (?:and|et) (?:obligations?|duties)|(?:obligations?|duties) (?:and|et) (?:rights?|droits?)", a)
+        if not (re.search(r"\b(?:rights?|droits?)\b", a) and re.search(r"\b(?:obligations?|duties|devoirs?)\b", a)
                 and re.search(r"\bobject\b|objections?|oppos", a)):
             return "contract"
     if "AI Act Art. 73" in refs:
-        # A two-day line must itself identify a qualifying event. A correct line elsewhere cannot cure it.
-        for line in a.splitlines():
-            if re.search(r"\b(?:2|two|deux)[ -]?(?:days?|jours?)\b|\b48\s*(?:h|hours?|heures?)\b", line):
-                if not re.search(r"widespread infringement|infraction de grande ampleur|infrastructure", line):
-                    return "incident"
-                if re.search(r"(?:or|ou) (?:a |un )?(?:serious incident|incident grave)\b", line) and "infrastructure" not in line:
-                    return "incident"
-            if re.search(r"\b(?:10|ten|dix)[ -]?(?:days?|jours?)\b", line) and not re.search(r"death|dies|deces|mort", line):
-                return "incident"
-            if re.search(r"death|deces|widespread infringement|grande ampleur|infrastructure", line) and re.search(
-                    r"\b(?:15|fifteen|quinze)[ -]?(?:days?|jours?)\b", line):
-                return "incident"
-        if re.search(r"\bwhen\b|deadline|delai|quand", q) and not re.search(r"death|deces|infrastructure|widespread|grande ampleur", q):
+        if _wrong_limit(q, a):
+            return "incident"
+        if re.search(r"\bwhen\b|deadline|delai|quand|how soon", q) and not re.search(
+                _DEATH + "|" + _URGENT + r"|general rule|ordinary|default|regle generale|incomplete|incomplet|authority|autorite", q):
             if not all(re.search(pattern, a) for pattern in (
                 r"\b(?:15|fifteen|quinze)[ -]?(?:days?|jours?)", r"\b(?:10|ten|dix)[ -]?(?:days?|jours?)",
                 r"\b(?:2|two|deux)[ -]?(?:days?|jours?)", r"death|deces", r"widespread infringement|infraction de grande ampleur",
@@ -80,15 +102,16 @@ def issue(question: str, answer: str, refs: set[str]) -> str | None:
     return None
 
 
-def _review(res: AnswerResult, llm: LLM, law: dict[str, str]) -> str:
+def _review(res: AnswerResult, llm: LLM, law: dict[str, str], feedback: list[str] | None) -> str:
     lines = [line.strip() for line in res.answer.splitlines() if line.strip()]
     cited = sorted({c["label"] for c in res.citations})
     if not set(cited) <= law.keys():
         return "unavailable"
-    payload = {"question": res.question, "standalone": res.standalone_question, "lines": lines, "cited": cited, "law": law}
+    payload = {"question": res.question, "standalone": res.standalone_question, "lines": lines, "cited": cited,
+               "law": law, "versions": res.law}
     try:
         comp = llm.complete([{"role": "system", "content": SYSTEM},
-                             {"role": "user", "content": json.dumps(payload, ensure_ascii=False)}], max_tokens=1800)
+                             {"role": "user", "content": json.dumps(payload, ensure_ascii=False, separators=(",", ":"))}], max_tokens=1800)
         res.usage["review"] = {"model": comp.model, "input_tokens": comp.input_tokens, "output_tokens": comp.output_tokens,
                                "latency_s": comp.latency_s, "cached": comp.cached}
         data = json.loads(comp.text)
@@ -97,16 +120,21 @@ def _review(res: AnswerResult, llm: LLM, law: dict[str, str]) -> str:
     if not isinstance(data, dict):
         return "unavailable"
     if data.get("verdict") in ("unsupported", "incomplete"):
+        if feedback is not None and isinstance(data.get("fix"), str):
+            feedback.append(data["fix"][:500])
         return data["verdict"]
     groups = data.get("sources")
     if (data.get("verdict") != "supported" or not isinstance(groups, list) or len(groups) != len(lines)
             or not all(isinstance(g, list) and g and all(isinstance(label, str) and label in cited for label in g) for g in groups)):
         return "unavailable"
     res.line_sources = groups
+    if data.get("coverage", "partial") not in ("complete", "partial", "conditional"):
+        return "unavailable"
+    res.coverage = data.get("coverage", "partial") if res.status == "verified" else "partial"
     return "supported"
 
 
-def screen(res: AnswerResult, by_id: dict, reviewer: LLM | None) -> None:
+def screen(res: AnswerResult, by_id: dict, reviewer: LLM | None, feedback: list[str] | None = None) -> None:
     chunks = {s["label"]: by_id[s["chunk_id"]] for s in res.sources if s["chunk_id"] in by_id}
     refs = {chunks[c["label"]].get("article_ref") or c["ref"].split("(")[0]
             for c in res.citations if c["label"] in chunks}
@@ -116,6 +144,8 @@ def screen(res: AnswerResult, by_id: dict, reviewer: LLM | None) -> None:
     # Include neighbouring paragraphs even when only a short fragment was quoted.
     focus = {"incident": "AI Act Art. 73", "effects": "GDPR Art. 22", "contract": "GDPR Art. 28"}.get(problem or "")
     relevant = {k: c for k, c in chunks.items() if (c.get("article_ref") or c["ref"].split("(")[0]) in refs}
+    if res.date_issues or res.grounding_issue in ("recitals_only", "other_regulation", "missing_regulation"):
+        problem = "unsupported"
     if not problem and reviewer is not None:
         law = {k: f"{c['ref']}: {c['text']}" for k, c in relevant.items()}
         if "AI Act Art. 73" in refs:
@@ -125,7 +155,7 @@ def screen(res: AnswerResult, by_id: dict, reviewer: LLM | None) -> None:
         for k, c in relevant.items():
             if start := dates.applies_from(c):
                 law[k] += f" (applies from {start})"
-        problem = _review(res, reviewer, law)
+        problem = _review(res, reviewer, law, feedback)
     res.claim_check = problem
     if not problem or problem == "supported":
         return
@@ -133,6 +163,10 @@ def screen(res: AnswerResult, by_id: dict, reviewer: LLM | None) -> None:
     res.status = "unverified"
     res.answer = MESSAGES[problem][int(res.lang == "fr")]
     res.citations = []
+    res.line_sources = []
+    res.rejected = []
+    res.grounding_issue = None
+    res.uncited = []
     res.date_issues = []
     selected = [c for c in relevant.values() if not focus or c.get("article_ref") == focus]
     if problem == "incident":

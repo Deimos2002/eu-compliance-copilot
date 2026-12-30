@@ -109,7 +109,8 @@ def main() -> None:
         "split": args.split,
         "k": args.k,
         "retriever": args.retriever,
-        "pipeline_version": "dify-app" if args.mode == "dify" else PIPELINE_VERSION.format(retriever=args.retriever),
+        "pipeline_version": (f"{args.retriever}-review-repair-v9" if args.mode == "rag" else
+                             "dify-app" if args.mode == "dify" else PIPELINE_VERSION.format(retriever=args.retriever)),
         "dataset": args.dataset,
         "dataset_hash": dataset.dataset_hash(args.dataset),
         "corpus_hash": hashlib.sha256(CHUNKS.read_bytes()).hexdigest()[:16],

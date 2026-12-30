@@ -2,6 +2,7 @@
 false-premise questions apart; nothing is blended into a single "accuracy"."""
 from __future__ import annotations
 
+import math
 import statistics
 
 from copilot.status import RAG, is_answered, is_declined, is_failure
@@ -32,6 +33,9 @@ def rag_row(q: dict, res) -> dict:
         "usage": res.usage,
         "rewrite": getattr(res, "rewrite", None),
         "claim_check": getattr(res, "claim_check", None),
+        "coverage": getattr(res, "coverage", None),
+        "correction": getattr(res, "correction", None),
+        "elapsed_s": getattr(res, "elapsed_s", None),
         "question": q.get("question"),
         "citations": [{"ref": c["ref"], "quote": c["quote"]} for c in res.citations],
     }
@@ -112,6 +116,14 @@ def summarize(mode: str, rows: list[dict]) -> dict:
                 "judge_version": sorted({r["judge"].get("judge_version", "v1") for r in rs if r["judge"].get("judged")}),
             }
     if mode == "rag":
+        answerable = by_type["answerable"]
+        counts = {k: sum(r.get("coverage") == k for r in answerable) for k in ("complete", "partial", "conditional")}
+        s["answerable"]["coverage"] = counts
+        s["answerable"]["completion_rate"] = round(counts["complete"] / len(answerable), 3) if answerable else None
+        s["answerable"]["corrected_complete"] = sum(bool(r.get("correction")) and r.get("coverage") == "complete" for r in answerable)
+        elapsed = sorted(r["elapsed_s"] for r in rows if r.get("elapsed_s") is not None)
+        if elapsed:
+            s["end_to_end_s"] = {"median": statistics.median(elapsed), "p95": elapsed[math.ceil(.95 * len(elapsed)) - 1]}
         s["status_counts"] = {k: sum(r["status"] == k for r in rows) for k in RAG}
         total_cit = sum(r["n_valid_citations"] + r["n_rejected_citations"] for r in rows)
         s["citation_validity"] = round(sum(r["n_valid_citations"] for r in rows) / total_cit, 3) if total_cit else None
@@ -121,11 +133,12 @@ def summarize(mode: str, rows: list[dict]) -> dict:
         pos = [r for r in answered(with_gold)]
         s["wrong_ref_rate"] = round(sum(bool(r["wrong_refs"]) for r in pos) / len(pos), 3) if pos else None
     usage = [r["usage"] for r in rows if r.get("usage")]
-    reviews = [u["review"] for u in usage if u.get("review")]
+    calls = usage + [u["repair"] for u in usage if u.get("repair")]
+    calls += [u[k] for u in calls for k in ("review", "rewrite") if u.get(k)]
     s["tokens"] = {
-        "input": sum(u.get("input_tokens", 0) for u in usage + reviews),
-        "output": sum(u.get("output_tokens", 0) for u in usage + reviews),
-        "cached_calls": sum(bool(u.get("cached")) for u in usage + reviews),
+        "input": sum(u.get("input_tokens", 0) for u in calls),
+        "output": sum(u.get("output_tokens", 0) for u in calls),
+        "cached_calls": sum(bool(u.get("cached")) for u in calls),
     }
     lat = sorted(u["latency_s"] for u in usage if u.get("latency_s") is not None)
     if lat:
