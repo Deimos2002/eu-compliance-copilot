@@ -27,6 +27,9 @@ if the answer gives conditional guidance and asks for a decisive fact. Reject ir
 If a line lacks support from cited passages, reject the answer."""
 
 MESSAGES = {
+    "breach": (
+        "Check the risk to people’s rights and freedoms. The controller’s notification duty depends on that risk. When did the controller become aware of the breach?",
+        "Vérifiez le risque pour les droits et libertés des personnes. L’obligation de notification du responsable en dépend. Quand a-t-il pris connaissance de la violation ?"),
     "effects": (
         "Check whether the decision is solely automated and has legal or similarly significant effects. What changes for the person?",
         "Vérifiez si la décision est entièrement automatisée et produit des effets juridiques ou comparables par leur importance. Quelles conséquences a-t-elle pour la personne ?"),
@@ -78,6 +81,11 @@ def _wrong_limit(q: str, a: str) -> bool:
 def issue(question: str, answer: str, refs: set[str]) -> str | None:
     """Conservative EN/FR omission checks. Passing these rules is not a legal opinion."""
     q, a = fold(question), fold(answer)
+    if ("GDPR Art. 33" in refs and re.search(r"\b72\s*(?:h|hours?|heures?)\b", a)
+            and re.search(r"authority|autorite|controller|responsable", a + " " + q)
+            and not (re.search(r"risk|risque", a) and re.search(
+                r"unlikely|improbable|peu probable|pas susceptible|unless|a moins|sauf|no (?:likely )?risk|aucun risque", a))):
+        return "breach"
     if "GDPR Art. 22" in refs and re.search(r"automat|art(?:icle)?\.? 22", q) and not re.search(
             r"which safeguards|quelles garanties|human intervention|intervention humaine|art(?:icle)?\.? 22\s*\([234]", q):
         if not (re.search(r"legal (?:effect|consequence|impact)|(?:effet|consequence|impact)s? juridique|affects? .*legal rights", a)
@@ -142,7 +150,8 @@ def screen(res: AnswerResult, by_id: dict, reviewer: LLM | None, feedback: list[
     if not problem and reviewer is None:
         return
     # Include neighbouring paragraphs even when only a short fragment was quoted.
-    focus = {"incident": "AI Act Art. 73", "effects": "GDPR Art. 22", "contract": "GDPR Art. 28"}.get(problem or "")
+    focus = {"incident": "AI Act Art. 73", "effects": "GDPR Art. 22", "contract": "GDPR Art. 28",
+             "breach": "GDPR Art. 33"}.get(problem or "")
     relevant = {k: c for k, c in chunks.items() if (c.get("article_ref") or c["ref"].split("(")[0]) in refs}
     if res.date_issues or res.grounding_issue in ("recitals_only", "other_regulation", "missing_regulation"):
         problem = "unsupported"

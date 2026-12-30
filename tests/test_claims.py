@@ -62,6 +62,15 @@ def test_material_terms_accept_rewording():
     assert issue("Which safeguards for automated decisions?", "Human intervention.", {"GDPR Art. 22"}) is None
 
 
+def test_breach_risk_exception_cannot_be_replaced_by_a_different_threshold():
+    q = "When must a controller notify the supervisory authority?"
+    a = "Notify within 72 hours of awareness."
+    assert issue(q, a, {"GDPR Art. 33"}) == "breach"
+    assert issue(q, a + " Tell people in case of high risk.", {"GDPR Art. 33"}) == "breach"
+    assert issue(q, a + " This does not apply if risk is unlikely.", {"GDPR Art. 33"}) is None
+    assert issue("Quand notifier l’autorité ?", "Dans les 72 heures.", {"GDPR Art. 33"}) == "breach"
+
+
 def ask(reviewer):
     model = FakeLLM(lambda _: json.dumps({"answer": "Document the breach.\nRecord the facts.",
                                          "citations": [{"source": "S1", "quote": QUOTE}]}))
@@ -142,6 +151,12 @@ def test_bilingual_drafts_require_sources_and_review():
         ("Le RGPD permet-il de refuser une décision automatisée ?", "fr"),
         ("What must a data processor agreement under GDPR cover?", "en"),
         ("Quand le fournisseur d’IA à haut risque doit-il signaler un incident grave ?", "fr"),
+        ("When should a high-risk AI provider report a serious incident causing death?", "en"),
+        ("Quand le fournisseur d’IA à haut risque doit-il signaler un incident grave avec décès ?", "fr"),
+        ("Must a chatbot tell users it is AI?", "en"),
+        ("Un chatbot doit-il indiquer qu’il utilise l’IA ?", "fr"),
+        ("What is the controller's deadline for reporting a personal data breach?", "en"),
+        ("Quel délai pour notifier une violation de données à l’autorité ?", "fr"),
     ]
 
     def check(messages):
@@ -154,7 +169,9 @@ def test_bilingual_drafts_require_sources_and_review():
         res = answer_question(q, lang=lang, index=index, llm=FakeLLM(lambda _: pytest.fail("unexpected generation")),
                               reviewer=reviewer)
         assert res.status == "verified" and res.coverage == "complete" and len(reviewer.calls) == 1
-        assert res.usage["guide"] and len(res.citations) in (4, 5, 8)
+        assert res.usage["guide"] and len(res.citations) in (2, 3, 4, 5, 6, 8)
+        if guides.topic(q) == "death":
+            assert "10 " in res.answer and "15 " not in res.answer
         source = res.sources[0]["chunk_id"]
         assert guides.draft(q, lang, index.by_id | {source: index.by_id[source] | {"text": "amended"}}) is None
     for q in ("What if our processor contract is verbal?", "What is the deadline for death?",

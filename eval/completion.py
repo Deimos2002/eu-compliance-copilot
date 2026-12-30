@@ -12,6 +12,9 @@ from copilot.verify import check_citations
 
 HOST = "https://copilot-api.ashyisland-fb3eded8.italynorth.azurecontainerapps.io"
 CASES = {
+    "withdraw": ("fr", "Est-il aussi facile de retirer mon consentement que de le donner selon le RGPD ?"),
+    "portable": ("en", "Under GDPR, when can I have my personal data sent directly to another controller?"),
+    "literacy": ("en", "Which staff need AI literacy under the AI Act?"),
     "effects-fr": ("fr", "Le RGPD permet-il de refuser une décision prise uniquement par un traitement automatisé ?"),
     "terms-en": ("en", "Under GDPR, what must a contract between a controller and a processor include?"),
     "death-fr": ("fr", "Un incident grave lié à un système d’IA à haut risque a causé un décès. Quel est le délai de notification du fournisseur ?"),

@@ -7,12 +7,26 @@ import re
 from copilot.retrieval import Hit, fold
 
 _RULES = {
+    "breach": ("GDPR Art. 33", (1, 2), "05e87757ae80b1c7233b", "a7f720040be1960bd3ba"),
+    "interaction": ("AI Act Art. 50", (1, 5, 6), "6b25ca946f637d335cf6", "e96823289e1725ff0efb"),
     "effects": ("GDPR Art. 22", (1, 2, 3, 4), "e88758c71eb8252e33a0", "fa26460ebf3e343f2291"),
     "contract": ("GDPR Art. 28", (2, 3, 4, 9), "6e8a5468f5abffa4591c", "26343f50c60a4575544a"),
     "incident": ("AI Act Art. 73", (1, 2, 3, 4, 5, 9, 10), "48597fa8e5159d658ff7", "5f42840bad4d07a31a1a"),
 }
 
 _DRAFTS = {
+    "breach": (
+        """The controller must notify the competent supervisory authority without undue delay and, where feasible, within 72 hours of becoming aware of the breach. This duty does not apply if the breach is unlikely to pose a risk to people’s rights and freedoms.
+If notification takes longer than 72 hours, explain the delay. A processor must notify the controller without undue delay after becoming aware of the breach.""",
+        """Le responsable du traitement doit prévenir l’autorité de contrôle compétente dans les meilleurs délais et, si possible, dans les 72 heures suivant la prise de connaissance de la violation. Cette obligation ne s’applique pas si la violation n’est pas susceptible d’engendrer un risque pour les droits et libertés des personnes.
+Au-delà de 72 heures, il faut motiver le retard. Le sous-traitant doit prévenir le responsable du traitement dans les meilleurs délais après avoir pris connaissance de la violation."""),
+    "interaction": (
+        """Generally, yes. Providers must design systems that interact directly with people so users know they are interacting with AI. Notice is unnecessary if that is obvious to a reasonably well-informed, observant and circumspect person in context.
+Make the notice clear, distinguishable and compliant with applicable accessibility requirements by the first interaction or exposure at the latest.
+An exception covers legally authorised detection, prevention, investigation or prosecution of criminal offences with appropriate safeguards for third parties’ rights and freedoms. It does not cover systems available to the public to report crimes. Other applicable transparency duties remain in place.""",
+        """En général, oui. Le fournisseur doit concevoir le système de façon à informer les personnes qui interagissent directement avec lui qu’il s’agit d’une IA. Cette information n’est pas nécessaire si le contexte le rend évident pour une personne normalement informée et raisonnablement attentive et avisée.
+L’information doit être claire, reconnaissable et conforme aux exigences d’accessibilité applicables, au plus tard lors de la première interaction ou exposition.
+Une exception vise la prévention, la détection, les enquêtes ou les poursuites pénales autorisées par la loi avec des garanties adaptées aux droits et libertés des tiers. Elle ne couvre pas les systèmes permettant au public de signaler une infraction. Les autres obligations de transparence applicables demeurent."""),
     "effects": (
         """In principle, yes. Under the GDPR, a person has the right not to be subject to a decision based solely on automated processing, including profiling, if it has legal effects or affects them in a similarly significant way.
 - Exceptions: the decision is necessary to enter into or perform a contract between the person and the controller, rests on explicit consent, or is authorised by EU or Member State law binding the controller that also provides suitable safeguards for the person’s rights, freedoms and legitimate interests.
@@ -57,6 +71,17 @@ Pour les systèmes de l’annexe III dont le fournisseur est soumis à des oblig
 
 def topic(question: str) -> str | None:
     q = fold(question)
+    if len(q) <= 135 and q.count("?") <= 1 and not re.search(
+            r"\b(?:and|et|if|si|we|our|my|nous|unless|sauf|why|pourquoi|what else|how much|content|contenu|fine|amende)\b", q):
+        if (re.search(r"personal data breach|violation de donnees", q)
+                and re.search(r"authority|autorite|controller|responsable", q)
+                and re.search(r"how quickly|deadline|how long|delai|quand|\b\d+ (?:days|jours|hours|heures)\b", q)
+                and not re.search(r"processor|sous.traitant|customer|client|personnes concernees|ai act|art(?:icle)?\.? \d", q)):
+            return "breach"
+        if (re.search(r"chatbot|chatting with ai|agent conversationnel|dialogue.*ia", q)
+                and re.search(r"tell|inform|disclos|indiqu|signaler|prevenir", q)
+                and not re.search(r"gdpr|rgpd|deployer|deployeur|generate|genere|deepfake|training|model", q)):
+            return "interaction"
     if len(q) > 160 or q.count("?") > 1 or re.search(
             r"\d|;|\b(?:we|our|my|nous|notre|si|if|unless|also|except|sauf|but|mais|and (?:what|when|how)|et (?:que|quand|comment))\b", q):
         return None
@@ -71,15 +96,16 @@ def topic(question: str) -> str | None:
         return "contract"
     if (re.search(r"serious incident|incident grave", q) and re.search(r"high.risk|haut risque", q)
             and re.search(r"provider|fournisseur", q) and re.search(r"when|deadline|how soon|quand|delai", q)
-            and not re.search(r"death|deces|mort|infrastructure|widespread|grande ampleur|device|dispositif", q)):
-        return "incident"
+            and not re.search(r"infrastructure|widespread|grande ampleur|device|dispositif|gdpr|rgpd|annex", q)):
+        return "death" if re.search(r"\b(?:death|deces|mort|fatality)\b", q) else "incident"
     return None
 
 
 def draft(question: str, lang: str, by_id: dict) -> tuple[list[Hit], dict] | None:
-    key = topic(question)
-    if not key:
+    intent = topic(question)
+    if not intent:
         return None
+    key = "incident" if intent == "death" else intent
     ref, paragraphs, en, fr = _RULES[key]
     chunks = [c for c in by_id.values() if c["lang"] == lang and (
         (c.get("article_ref") == ref and c.get("paragraph") in paragraphs) or
@@ -87,10 +113,19 @@ def draft(question: str, lang: str, by_id: dict) -> tuple[list[Hit], dict] | Non
     fingerprint = hashlib.sha256("\n".join(sorted(c["text"] for c in chunks)).encode()).hexdigest()[:20]
     if fingerprint != (fr if lang == "fr" else en):
         return None
+    answer = _DRAFTS[key][int(lang == "fr")]
+    if intent == "death":
+        # Paragraph 4 overrides the normal limit. Retain the reporting scope and incomplete-report rule.
+        lines = answer.splitlines()
+        answer = "\n".join([lines[3].removeprefix("- "), lines[0], *lines[4:]])
+        chunks = [c for c in chunks if c["article_ref"] != ref or c.get("paragraph") not in (2, 3)]
+    proposed = re.search(r"\b(\d+) (days|jours|hours|heures)\b", question, re.I)
+    if key == "breach" and proposed and int(proposed[1]) * (24 if proposed[2].lower() in ("days", "jours") else 1) != 72:
+        answer = ("Le RGPD ne fixe pas ce délai. " if lang == "fr" else "The GDPR does not set that deadline. ") + answer
     cites = []
     for i, c in enumerate(chunks, 1):
         quote = c["text"]
         if c["article_ref"] == "AI Act Art. 3":
             quote = quote[quote.index("49)"):].split("50)")[0].rstrip(" (")
         cites.append({"source": f"S{i}", "quote": quote})
-    return [Hit(c, 1.0) for c in chunks], {"answer": _DRAFTS[key][int(lang == "fr")], "citations": cites}
+    return [Hit(c, 1.0) for c in chunks], {"answer": answer, "citations": cites}

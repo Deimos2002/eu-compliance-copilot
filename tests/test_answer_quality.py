@@ -96,7 +96,8 @@ def test_uncited_provisions():
 
 
 def _breach_llm(quotes):
-    answer = ("Notify the authority within 72 hours (Art. 33(1)).\n\nPeople affected:\n"
+    answer = ("Notify the authority without undue delay and where feasible within 72 hours of awareness "
+              "unless risk to rights and freedoms is unlikely (Art. 33(1)).\n\nPeople affected:\n"
               "- Tell them if the risk is high (Art. 34(1)).")
     return FakeLLM(lambda m: json.dumps({"status": "answered", "answer": answer,
                                          "citations": [{"source": s, "quote": q} for s, q in quotes]}))

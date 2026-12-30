@@ -568,7 +568,7 @@ def answer_question(
             draft = res.answer
             feedback: list[str] = []
             claims.screen(res, by_id, reviewer, feedback)
-            if reviewer and res.claim_check in ("effects", "incident", "contract", "incomplete", "unsupported"):
+            if reviewer and res.claim_check in ("effects", "incident", "contract", "breach", "incomplete", "unsupported"):
                 res = _correct(res, draft, feedback, by_id, llm, reviewer)
         res.elapsed_s = round(time.monotonic() - started, 3)
         telemetry.set_attrs(
@@ -705,6 +705,15 @@ def _answer_question(question: str, *, index, llm: LLM, lang: str | None, k: int
         res.answer = UNVERIFIED[lang]
         return res
 
+    if (use_guides and not turns and len(standalone) < 120
+            and re.search(r"candidat|applicant|recruit|recrut", standalone, re.I)
+            and re.search(r"high.risk|haut risque", standalone, re.I)
+            and not re.search(r"obligation|duties|gdpr|rgpd|employer|employeur|deplo|fournisseur|provider", standalone, re.I)):
+        # Classification needs the Annex III point, Article 6 and the application date, not every AI definition.
+        focused = [h for h in hits if h.chunk.get("article_ref") in {"AI Act Art. 6", "AI Act Art. 113"}
+                   or (h.chunk.get("article_ref") == "AI Act Annex III" and re.search(r"recru", h.chunk["text"], re.I))]
+        if {h.chunk.get("article_ref") for h in focused} == {"AI Act Annex III", "AI Act Art. 6", "AI Act Art. 113"}:
+            hits = focused
     block, labels = _set_sources(res, hits)
     ai_act = any(h.chunk.get("doc") == "aiact" for h in hits)
     own = bool(_OWN_SITUATION[lang].search(standalone))
