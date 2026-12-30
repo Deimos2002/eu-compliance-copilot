@@ -3,10 +3,11 @@ from __future__ import annotations
 
 import json
 import re
+from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from copilot import dates
-from copilot.llm import LLM, LLMError
+from copilot.llm import LLM, BudgetExhausted, LLMError
 from copilot.retrieval import fold
 
 if TYPE_CHECKING:
@@ -26,7 +27,26 @@ Use coverage "partial" if only a separable part can be answered and the gap is s
 if the answer gives conditional guidance and asks for a decisive fact. Reject irrelevant generic answers.
 If a line lacks support from cited passages, reject the answer."""
 
+REPLACE = """
+When rejecting a draft, if the supplied law is sufficient, include a complete corrected answer in the
+requested language under "replacement": {"answer":"...", "sources":["S1","S3"]}. Use only labels in law.
+Give the shortest useful answer that preserves the conditions, exceptions and any distinction between
+alternatives and cumulative requirements. No quotations, labels, source notes or bracketed references
+in the prose. If necessary law is missing, give only the fix and verdict."""
+
+
+@dataclass
+class Feedback:
+    """Private to one request. A suggested correction always needs another review call."""
+    fix: str = ""
+    replacement: dict | None = None
+    cited: frozenset[str] = frozenset()
+
+
 MESSAGES = {
+    "budget": (
+        "Today’s AI allowance is used up. It resets at 00:00 UTC. You can still read the official passages below.",
+        "Le quota quotidien de l’IA est épuisé. Il sera renouvelé à minuit UTC. Vous pouvez lire les passages officiels ci-dessous."),
     "portability": (
         "Check which data you provided, whether processing is automated and whether it is based on consent or a contract. Direct transmission also depends on technical feasibility.",
         "Vérifiez quelles données vous avez fournies, si le traitement est automatisé et s’il repose sur le consentement ou un contrat. La transmission directe dépend aussi de sa faisabilité technique."),
@@ -119,26 +139,39 @@ def issue(question: str, answer: str, refs: set[str]) -> str | None:
     return None
 
 
-def _review(res: AnswerResult, llm: LLM, law: dict[str, str], feedback: list[str] | None) -> str:
+def _review(res: AnswerResult, llm: LLM, law: dict[str, str], feedback: Feedback | None) -> str:
     lines = [line.strip() for line in res.answer.splitlines() if line.strip()]
     cited = sorted({c["label"] for c in res.citations})
     if not set(cited) <= law.keys():
         return "unavailable"
     payload = {"question": res.question, "standalone": res.standalone_question, "lines": lines, "cited": cited,
-               "law": law, "versions": res.law}
+               "law": law, "versions": res.law, "language": res.lang}
     try:
-        comp = llm.complete([{"role": "system", "content": SYSTEM},
+        comp = llm.complete([{"role": "system", "content": SYSTEM + (REPLACE if feedback is not None else "")},
                              {"role": "user", "content": json.dumps(payload, ensure_ascii=False, separators=(",", ":"))}], max_tokens=1800)
         res.usage["review"] = {"model": comp.model, "input_tokens": comp.input_tokens, "output_tokens": comp.output_tokens,
                                "latency_s": comp.latency_s, "cached": comp.cached}
         data = json.loads(comp.text)
+    except BudgetExhausted:
+        res.error_kind = "budget"
+        return "budget"
     except (LLMError, ValueError):
         return "unavailable"
     if not isinstance(data, dict):
         return "unavailable"
     if data.get("verdict") in ("unsupported", "incomplete"):
-        if feedback is not None and isinstance(data.get("fix"), str):
-            feedback.append(data["fix"][:500])
+        if feedback is not None:
+            if isinstance(data.get("fix"), str):
+                feedback.fix = data["fix"][:500]
+            if "replacement" in data:
+                # Even a malformed suggestion consumes the one correction attempt.
+                feedback.replacement = {}
+                proposed = data["replacement"]
+                if isinstance(proposed, dict):
+                    ids = proposed.get("sources")
+                    if (isinstance(ids, list) and ids and len(ids) <= len(law)
+                            and all(isinstance(k, str) and k in law for k in ids)):
+                        feedback.replacement = {"answer": proposed.get("answer"), "sources": ids, "status": "answered"}
         return data["verdict"]
     groups = data.get("sources")
     if (data.get("verdict") != "supported" or not isinstance(groups, list) or len(groups) != len(lines)
@@ -169,8 +202,10 @@ def fallback_passages(question: str, chunks: list[dict]) -> list[dict]:
         ref != "AI Act Annex III" or re.search(r"recru", c["text"], re.I))]
 
 
-def screen(res: AnswerResult, by_id: dict, reviewer: LLM | None, feedback: list[str] | None = None) -> None:
+def screen(res: AnswerResult, by_id: dict, reviewer: LLM | None, feedback: Feedback | None = None) -> None:
     chunks = {s["label"]: by_id[s["chunk_id"]] for s in res.sources if s["chunk_id"] in by_id}
+    if feedback is not None:
+        feedback.cited = frozenset(c["label"] for c in res.citations)
     refs = {chunks[c["label"]].get("article_ref") or c["ref"].split("(")[0]
             for c in res.citations if c["label"] in chunks}
     problem = issue(res.standalone_question or res.question, res.answer, refs)

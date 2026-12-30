@@ -63,6 +63,29 @@ class LLMError(RuntimeError):
     pass
 
 
+class UnusableCompletion(LLMError):
+    """The provider reported token usage but returned no usable answer."""
+
+    def __init__(self, message: str, usage: dict):
+        super().__init__(message)
+        self.tokens = (usage.get("prompt_tokens") or 0) + (usage.get("completion_tokens") or 0)
+
+
+class MeteredHelper:
+    """Record helper usage for one request, without retaining its prompt or response."""
+
+    def __init__(self, inner: LLM):
+        self.inner = inner
+        self.provider, self.model = inner.provider, inner.model
+        self.calls: list[dict] = []
+
+    def complete(self, messages: list[dict], **kw) -> Completion:
+        comp = self.inner.complete(messages, **kw)
+        self.calls.append(dict(model=comp.model, input_tokens=comp.input_tokens, output_tokens=comp.output_tokens,
+                               latency_s=comp.latency_s, cached=comp.cached))
+        return comp
+
+
 def azure_base_url() -> str:
     endpoint = os.environ.get("AZURE_OPENAI_ENDPOINT", "").rstrip("/")
     if not endpoint:
@@ -97,7 +120,7 @@ class OpenAICompatLLM:
     def _cache_key(self, payload: dict) -> str:
         return hashlib.sha256(json.dumps([self.provider, payload], sort_keys=True).encode()).hexdigest()
 
-    def complete(self, messages: list[dict], *, json_mode: bool = True, max_tokens: int = 1500) -> Completion:
+    def _payload(self, messages: list[dict], *, json_mode: bool = True, max_tokens: int = 1500) -> dict:
         payload = {"model": self.model, "messages": messages, "temperature": 0.0, "max_tokens": max_tokens}
         if self.provider in PAID and REASONING_MODEL.match(self.model):
             payload = {"model": self.model, "messages": messages, "max_completion_tokens": max_tokens,
@@ -106,12 +129,24 @@ class OpenAICompatLLM:
             payload["response_format"] = {"type": "json_object"}
         if "gpt-oss" in self.model:
             payload["reasoning_effort"] = "low"  # reasoning tokens count against output and free-tier quotas
-        key = self._cache_key(payload)
+        return payload
+
+    def _cached(self, key: str) -> Completion | None:
         if self._db is not None:
             with self._db_lock:
                 row = self._db.execute("SELECT value FROM cache WHERE key = ?", (key,)).fetchone()
             if row:
                 return Completion(**json.loads(row[0]) | {"cached": True})
+        return None
+
+    def cached_only(self, messages: list[dict], **kw) -> Completion | None:
+        return self._cached(self._cache_key(self._payload(messages, **kw)))
+
+    def complete(self, messages: list[dict], *, json_mode: bool = True, max_tokens: int = 1500) -> Completion:
+        payload = self._payload(messages, json_mode=json_mode, max_tokens=max_tokens)
+        key = self._cache_key(payload)
+        if cached := self._cached(key):
+            return cached
 
         headers = {"Authorization": f"Bearer {self._key}"} if self._key else {}
         if self.provider == "azure":
@@ -150,12 +185,12 @@ class OpenAICompatLLM:
             if not (choice["message"].get("content") or "").strip():
                 # e.g. a reasoning model that spent its whole token budget: a provider failure, so the fallback
                 # model (or the extractive answer) takes over instead of a JSON error reaching the user.
-                raise LLMError(f"{self.provider} returned an empty completion (finish_reason={choice.get('finish_reason')}, "
-                               f"output tokens={usage.get('completion_tokens')})")
+                raise UnusableCompletion(f"{self.provider} returned an empty completion (finish_reason={choice.get('finish_reason')}, "
+                                         f"output tokens={usage.get('completion_tokens')})", usage)
             if json_mode and choice.get("finish_reason") == "length":
                 # Same failure, later: the budget ran out mid-answer. Half a JSON object cannot be parsed and
                 # must not be cached, so the fallback takes over here too.
-                raise LLMError(f"{self.provider} returned a truncated completion (output tokens={usage.get('completion_tokens')})")
+                raise UnusableCompletion(f"{self.provider} returned a truncated completion (output tokens={usage.get('completion_tokens')})", usage)
             comp = Completion(
                 text=body["choices"][0]["message"]["content"] or "",
                 provider=self.provider,
@@ -190,10 +225,13 @@ _BUDGETS: dict[str, dict] = {}
 PAID = {"openai", "azure"}
 
 
+class BudgetExhausted(LLMError):
+    """The application's daily budget resets at midnight UTC."""
+
+
 class BudgetedLLM:
-    """Hard daily token cap for a paid provider behind a public page: past the cap, calls fail with LLMError
-    (the fallback model or the extractive answer takes over) until the next UTC day. Cached answers are free
-    and do not count.
+    """Stop new paid requests once recorded usage reaches the daily limit. Already running calls may
+    take the counter over the limit. Exact local cache hits remain available until the next UTC day.
 
     The counter is a small JSON file on persistent storage (COPILOT_BUDGET_DB, its extension replaced by .json;
     default: in the cache directory), so a scale-to-zero restart does not reset it. Not SQLite: the Azure
@@ -239,17 +277,28 @@ class BudgetedLLM:
 
     def complete(self, messages: list[dict], **kw) -> Completion:
         if self.spent_today() >= self.daily_tokens:
-            raise LLMError(f"{self.provider} daily budget of {self.daily_tokens} tokens reached")
-        comp = self.inner.complete(messages, **kw)
+            # Only a local lookup is allowed. A miss must never start a provider request.
+            if isinstance(self.inner, OpenAICompatLLM):
+                if cached := self.inner.cached_only(messages, **kw):
+                    return cached
+            raise BudgetExhausted(f"{self.provider} daily budget of {self.daily_tokens} tokens reached")
+        try:
+            comp = self.inner.complete(messages, **kw)
+        except UnusableCompletion as exc:
+            self._charge(exc.tokens)
+            raise
         if not comp.cached:
-            with self._state["lock"]:
-                today = self._day()
-                key = f"{today}:{self.provider}"
-                spent = self.spent_today() + comp.input_tokens + comp.output_tokens
-                self._state["spend"] = {k: v for k, v in self._state["spend"].items() if k.startswith(today)}  # keep only today
-                self._state["spend"][key] = spent
-                self._save()
+            self._charge(comp.input_tokens + comp.output_tokens)
         return comp
+
+    def _charge(self, tokens: int) -> None:
+        with self._state["lock"]:
+            today = self._day()
+            key = f"{today}:{self.provider}"
+            spend = {k: v for k, v in self._state["spend"].items() if k.startswith(today)}
+            spend[key] = int(spend.get(key, 0)) + tokens
+            self._state["spend"] = spend
+            self._save()
 
 
 class FallbackLLM:

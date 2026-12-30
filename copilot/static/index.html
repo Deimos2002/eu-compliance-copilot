@@ -582,7 +582,7 @@ function followUps(c) {
 function message(c, i) {
   const m = c.thread[i];
   if (m.role === "user") return userMsg(m.text);
-  const prev = c.thread[i - 1], failed = (["error", "unavailable"].includes(m.data.status) || m.data.claim_check === "unavailable") && i === c.thread.length - 1 && prev?.role === "user";
+  const prev = c.thread[i - 1], failed = m.data.error_kind !== "budget" && (["error", "unavailable"].includes(m.data.status) || m.data.claim_check === "unavailable") && i === c.thread.length - 1 && prev?.role === "user";
   return answerMsg(m.data, failed ? () => { if (busy) return; c.thread.splice(i - 1, 2); save(); render(); ask(prev.text); } : null);
 }
 function waiting() {

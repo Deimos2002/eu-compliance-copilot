@@ -59,6 +59,11 @@ def check_citation(label: str, quote: str, sources: dict[str, dict]) -> Citation
     if chunk is None:
         return CitationCheck(label, quote, False, "unknown_source")
     base = CitationCheck(label, quote, False, "", chunk["chunk_id"], chunk["ref"])
+    # A full passage copied by the server can contain literal brackets or ellipses.
+    # Keep it intact and avoid assigning a single point to a whole annex window.
+    if quote == chunk["text"] and len(quote.split()) >= MIN_QUOTE_WORDS:
+        base.valid, base.reason = True, "ok"
+        return base
     fragments = [f for f in _ELISION.split(_EMPHASIS.sub("", quote or "")) if f.strip(" .;,:\"'")]
     if sum(len(f.split()) for f in fragments) < MIN_QUOTE_WORDS:
         base.reason = "quote_too_short"

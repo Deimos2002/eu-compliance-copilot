@@ -6,7 +6,7 @@ from copilot import guides
 from copilot.answer import AnswerResult, answer_question, with_linked_provisions, without_bracket_refs
 from copilot.claims import fallback_passages, issue, screen
 from copilot.config import CHUNKS, EVAL_DIR
-from copilot.llm import FakeLLM, LLMError
+from copilot.llm import BudgetExhausted, FakeLLM, LLMError
 from copilot.retrieval import BM25Index, Hit
 
 BASELINE = [json.loads(row) for row in (EVAL_DIR / "benchmarks/claim-failures.jsonl").read_text("utf8").splitlines()]
@@ -166,6 +166,111 @@ def test_no_retry_for_review_outage_or_partial_support():
         result = ask(reviewer)
         assert result.correction is None and len(reviewer.calls) == 1
         assert result.coverage != "complete"
+
+
+@pytest.mark.parametrize("final", ["supported", "unsupported", "missing", "unknown", "bad_type", "unchanged"])
+def test_review_can_propose_one_replacement_but_never_approve_it(final):
+    original = "Record only the date."
+    corrected = "The controller documents the facts of the breach."
+    model = FakeLLM(lambda _: json.dumps({"status": "answered", "answer": original, "sources": ["S1"]}))
+
+    def review(messages):
+        body = json.loads(messages[-1]["content"])
+        if body["lines"] == [original]:
+            assert "replacement" in messages[0]["content"]
+            ids = {"missing": [], "unknown": ["S2"], "bad_type": [{}]}.get(final, ["S1"])
+            return json.dumps({"verdict": "unsupported",
+                               "replacement": {"answer": original if final == "unchanged" else corrected,
+                                               "sources": ids, "quote": "fake text"}})
+        assert body["lines"] == [corrected] and QUOTE in body["law"]["S1"]
+        assert "replacement" not in messages[0]["content"]
+        return json.dumps({"verdict": final, "coverage": "complete", "sources": [["S1"]]})
+
+    reviewer = FakeLLM(review)
+    res = answer_question("How should a breach be documented?", index=BM25Index([CHUNK]), llm=model, reviewer=reviewer)
+    assert len(model.calls) == 1 and res.usage["repair"]["from_review"]
+    assert len(reviewer.calls) == (2 if final in ("supported", "unsupported") else 1)
+    assert original not in str(res.to_dict()) and "fake text" not in str(res.to_dict())
+    if final == "supported":
+        assert res.status == "verified" and res.coverage == "complete" and res.answer == corrected
+        assert res.citations[0]["quote"] == QUOTE and "review" in res.usage["repair"]
+    else:
+        assert res.status == "unverified" and corrected not in res.answer and not res.citations
+
+
+@pytest.mark.parametrize("sources", ["S1", [], ["S2"], ["S1", "S2"], [None], [{}]])
+def test_referenced_passages_must_exist_in_this_request(sources):
+    model = FakeLLM(lambda _: json.dumps({"status": "answered", "answer": "Invalid.", "sources": sources}))
+    reviewer = FakeLLM(lambda _: pytest.fail("invalid source labels cannot proceed to review"))
+    res = answer_question("Document a breach?", index=BM25Index([CHUNK]), llm=model, reviewer=reviewer)
+    assert not res.citations and "Invalid." not in res.answer
+    assert res.extracts[0]["text"] == QUOTE
+
+
+@pytest.mark.parametrize("approve", [True, False])
+def test_citation_only_repair_requires_fresh_review(approve):
+    other = CHUNK | {"chunk_id": "gdpr.en.art33.2", "paragraph": 2, "ref": "GDPR Art. 33(2)",
+                     "text": "The processor shall notify the controller without undue delay after becoming aware of a personal data breach."}
+    text = "The controller must document the facts of each breach."
+    model = FakeLLM(lambda _: json.dumps({"status": "answered", "answer": text, "sources": ["S1"]}))
+
+    def review(messages):
+        body = json.loads(messages[-1]["content"])
+        assert body["lines"] == [text] and QUOTE in body["law"]["S2"]
+        if body["cited"] == ["S1"]:
+            return json.dumps({"verdict": "unsupported", "replacement": {"answer": text, "sources": ["S2"]}})
+        assert body["cited"] == ["S2"]
+        return json.dumps({"verdict": "supported" if approve else "unsupported", "coverage": "complete", "sources": [["S2"]]})
+
+    reviewer = FakeLLM(review)
+    res = answer_question("Document a breach?", index=BM25Index([other, CHUNK]), llm=model, reviewer=reviewer)
+    assert len(model.calls) == 1 and len(reviewer.calls) == 2
+    if approve:
+        assert res.status == "verified" and res.line_sources == [["S2"]] and res.citations[0]["quote"] == QUOTE
+    else:
+        assert res.status == "unverified" and not res.citations and text not in res.answer
+
+
+def test_no_paid_rewording_of_a_reviewed_refusal(monkeypatch):
+    monkeypatch.setenv("COPILOT_PLAIN_REPLIES", "1")
+    model = FakeLLM(lambda _: '{"status":"insufficient_sources","answer":"untrusted","sources":[]}')
+    res = answer_question("Document a breach?", index=BM25Index([CHUNK]), llm=model, reviewer=model)
+    assert res.status == "refused" and "untrusted" not in res.answer and len(model.calls) == 1
+
+
+@pytest.mark.skipif(not CHUNKS.exists(), reason="run python -m copilot.ingest")
+def test_selected_full_passages_preserve_literal_punctuation():
+    from copilot.lakehouse import read_chunks
+    from copilot.verify import check_citation
+
+    for chunk in read_chunks(CHUNKS):
+        check = check_citation("S1", chunk["text"], {"S1": chunk})
+        assert check.valid and check.reason == "ok" and check.quote == chunk["text"], chunk["chunk_id"]
+
+
+def test_mixed_formats_do_not_rescue_a_false_quotation():
+    model = FakeLLM(lambda _: json.dumps({"status": "answered", "answer": "Invalid.", "sources": ["S1"],
+                                         "citations": [{"source": "S1", "quote": "invented"}]}))
+    result = answer_question("Document a breach?", index=BM25Index([CHUNK]), llm=model, reviewer=model)
+    assert result.status == "unverified" and not result.citations and len(model.calls) == 1
+
+
+@pytest.mark.parametrize("stage", ["draft", "review", "repair", "recheck"])
+def test_daily_limit_returns_law_and_reset_time(stage):
+    def send(messages):
+        reviewing = messages[0]["content"].startswith("Review")
+        if reviewing:
+            if stage == "review" or len(reviewer.calls) > 1:
+                raise BudgetExhausted("private error")
+            return '{"verdict":"incomplete","fix":"missing actor"}'
+        if stage == "draft" or (stage == "repair" and len(model.calls) > 1):
+            raise BudgetExhausted("private error")
+        return json.dumps({"status": "answered", "answer": f"Draft {len(model.calls)}", "sources": ["S1"]})
+
+    model, reviewer = FakeLLM(send), FakeLLM(send)
+    result = answer_question("Document a breach?", index=BM25Index([CHUNK]), lang="en", llm=model, reviewer=reviewer)
+    assert result.error_kind == "budget" and "00:00 UTC" in result.answer and "private" not in result.answer
+    assert not result.citations and result.extracts[0]["text"] == QUOTE
 
 
 @pytest.mark.skipif(not CHUNKS.exists(), reason="run python -m copilot.ingest")

@@ -7,6 +7,7 @@ from pathlib import Path
 import httpx
 
 from copilot.config import CHUNKS
+from copilot.evals.metrics import token_counts
 from copilot.lakehouse import read_chunks
 from copilot.verify import check_citations
 
@@ -42,6 +43,8 @@ def main(run, *ids):
             result["elapsed"] = round(time.monotonic() - start, 2)
             (out / f"{key}.json").write_text(json.dumps(result, ensure_ascii=False), "utf8")
             cites = result["citations"]
+            retrieved = {s["label"]: s["chunk_id"] for s in result["sources"]}
+            assert all(retrieved.get(c["label"]) == c["chunk_id"] for c in cites)
             checks = check_citations([dict(source=c["label"], quote=c["quote"]) for c in cites],
                                      {c["label"]: chunks[c["chunk_id"]] for c in cites})
             assert all(c.valid and c.reason == "ok" for c in checks)
@@ -49,7 +52,12 @@ def main(run, *ids):
                 assert cites and result["claim_check"] == "supported"
                 assert len(result["line_sources"]) == len([s for s in result["answer"].splitlines() if s.strip()])
                 assert all(g and set(g) <= {c["label"] for c in cites} for g in result["line_sources"])
-            print(key, result["status"], result["claim_check"], result["elapsed"], len(cites), flush=True)
+            tokens = token_counts([result["usage"]])
+            print(key, result["status"], result.get("coverage"), result["claim_check"], result["elapsed"],
+                  len(cites), tokens["uncached_input"], tokens["uncached_output"], flush=True)
+            if result.get("error_kind") == "budget":
+                print("Daily limit reached; stopping this batch.", flush=True)
+                break
 
 
 if __name__ == "__main__":

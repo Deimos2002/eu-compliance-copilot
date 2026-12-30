@@ -20,6 +20,15 @@ def test_completion_excludes_partial_answers_and_accounts_for_all_repair_calls()
     assert s["end_to_end_s"] == {"median": 2, "p95": 3} and s["tokens"]["input"] == 10
 
 
+def test_helper_and_review_generated_replacement_usage_is_counted_once():
+    usage = {"input_tokens": 10, "output_tokens": 5, "cached": True,
+             "helpers": [{"input_tokens": 7, "output_tokens": 2}],
+             "review": {"input_tokens": 15, "output_tokens": 12},
+             "repair": {"from_review": True, "review": {"input_tokens": 20, "output_tokens": 6}}}
+    totals = summarize("rag", [_row("verified") | {"usage": usage}])["tokens"]
+    assert totals == {"input": 52, "output": 25, "uncached_input": 42, "uncached_output": 20, "cached_calls": 1}
+
+
 def test_provider_outages_are_errors_and_every_status_is_counted():
     rows = [_row("verified"), _row("unavailable"), _row("error"), _row("off_topic", "unanswerable")]
     s = summarize("rag", rows)

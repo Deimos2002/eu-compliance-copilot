@@ -2,6 +2,45 @@
 
 Base: `14ef930f3f592e6749a54e1a0b6f5458abe4dafe`. Both versions used the same 2,939 English and French passages, including the [consolidated AI Act](https://eur-lex.europa.eu/legal-content/EN/TXT/?uri=CELEX:02024R1689-20260727) and [GDPR](https://eur-lex.europa.eu/legal-content/EN/TXT/?uri=CELEX:32016R0679).
 
+## Reviewed answers without prepared drafts
+
+The `review-passages-v10` pipeline asks the model to select passage IDs. The server supplies the official
+text. With the same sources, the picker and first generation prompts together used **17.98% fewer
+message-content tokens** than `b8932ff`. The table sums tokens across the full set of eligible rows.
+
+| Dataset | Rows | b8932ff | v10 | Fewer tokens |
+|---|---:|---:|---:|---:|
+| Draft | 43 | 248,182 | 214,212 | 33,970 |
+| ClaimRAG GDPR | 146 | 582,328 | 466,988 | 115,340 |
+| Total | 189 | 830,510 | 681,200 | 149,310 |
+
+Five of 48 draft rows used prepared answers in both versions (`q001`, `q009`, `q010`, `q019`, `q027`).
+The other 189 rows have 189 distinct IDs and 187 distinct questions: 169 English and 20 French rows,
+174 answerable, 11 false premises and 4 outside scope. Both versions used the same corpus and question
+files (SHA-256 prefixes: corpus `6dd1718ef9b20d5b`, draft `359140d3a2e0f883`, ClaimRAG `6eb9c97823632763`).
+The ordered digests of row IDs, retrieved source metadata and picker user messages matched in both runs:
+`8ccf5e204128c3fa` for draft and `4d68abc95d5ff81a` for ClaimRAG.
+
+The mock model returns `{}`. It selects no additional articles and produces no answer to review.
+This measures prompt size only. Real article choices, review, correction, output, API overhead, latency,
+legal quality and production cost require separate measurements. The [earlier Azure results](completion.md)
+predate v10. Full-passage verification preserved all 2,939 passages, including 16 that previously triggered
+quotation trimming. That test cannot tell whether the model chose the right passage.
+
+Run with `tiktoken==0.14.0` and the ingested corpus, from the project root:
+
+```powershell
+git archive --format=zip -o .cache/v9.zip b8932ff copilot
+Expand-Archive .cache/v9.zip -DestinationPath .cache/v9
+$env:PROFILE_GENERAL = "1"
+python eval/profile_prompts.py .cache/v9
+python eval/profile_prompts.py .
+python eval/profile_prompts.py .cache/v9 eval/claimrag_gdpr.jsonl
+python eval/profile_prompts.py . eval/claimrag_gdpr.jsonl
+Remove-Item Env:PROFILE_GENERAL
+python -m pytest -q tests/test_claims.py
+```
+
 ## Scope after the legal review change
 
 The comparison below records the earlier prompt and retrieval changes. After adding legal checks, a new pass

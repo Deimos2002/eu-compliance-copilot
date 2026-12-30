@@ -76,7 +76,8 @@ def verdict_scores(label: dict | None) -> list[Score]:
 
 
 def usage_scores(usage: dict) -> list[Score]:
-    return [("tokens", float(usage.get("input_tokens", 0) + usage.get("output_tokens", 0)), "NUMERIC", None),
+    counts = metrics.token_counts([usage])
+    return [("tokens", float(counts["input"] + counts["output"]), "NUMERIC", None),
             ("latency_s", float(usage.get("latency_s", 0.0)), "NUMERIC", None)]
 
 

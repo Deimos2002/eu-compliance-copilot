@@ -76,6 +76,19 @@ def _rate(rows, key) -> float | None:
     return round(sum(vals) / len(vals), 3) if vals else None
 
 
+def token_counts(usage: list[dict]) -> dict:
+    calls = usage + [u["repair"] for u in usage if u.get("repair")]
+    calls += [u[k] for u in calls for k in ("review", "rewrite") if u.get(k)]
+    calls += [h for u in usage for h in u.get("helpers", [])]
+    return {
+        "input": sum(u.get("input_tokens", 0) for u in calls),
+        "output": sum(u.get("output_tokens", 0) for u in calls),
+        "uncached_input": sum(u.get("input_tokens", 0) for u in calls if not u.get("cached")),
+        "uncached_output": sum(u.get("output_tokens", 0) for u in calls if not u.get("cached")),
+        "cached_calls": sum(bool(u.get("cached")) for u in calls),
+    }
+
+
 def summarize(mode: str, rows: list[dict]) -> dict:
     by_type = {t: [r for r in rows if r["type"] == t] for t in ("answerable", "false_premise", "unanswerable")}
     with_gold = by_type["answerable"] + by_type["false_premise"]
@@ -133,13 +146,7 @@ def summarize(mode: str, rows: list[dict]) -> dict:
         pos = [r for r in answered(with_gold)]
         s["wrong_ref_rate"] = round(sum(bool(r["wrong_refs"]) for r in pos) / len(pos), 3) if pos else None
     usage = [r["usage"] for r in rows if r.get("usage")]
-    calls = usage + [u["repair"] for u in usage if u.get("repair")]
-    calls += [u[k] for u in calls for k in ("review", "rewrite") if u.get(k)]
-    s["tokens"] = {
-        "input": sum(u.get("input_tokens", 0) for u in calls),
-        "output": sum(u.get("output_tokens", 0) for u in calls),
-        "cached_calls": sum(bool(u.get("cached")) for u in calls),
-    }
+    s["tokens"] = token_counts(usage)
     lat = sorted(u["latency_s"] for u in usage if u.get("latency_s") is not None)
     if lat:
         s["answer_latency_s"] = {"p50": lat[len(lat) // 2], "max": lat[-1]}

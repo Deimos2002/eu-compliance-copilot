@@ -454,14 +454,40 @@ def test_paid_model_budget_cap_and_fallback(tmp_path, monkeypatch):
         BudgetedLLM(Paid(), daily_tokens=150).complete([])  # the spend survives a restart (same SQLite file)
 
 
+def test_over_budget_only_exact_local_cache_hits_survive(tmp_path, monkeypatch):
+    import httpx
+
+    from copilot import llm
+
+    monkeypatch.setattr(llm, "CACHE", tmp_path)
+    monkeypatch.setenv("COPILOT_BUDGET_DB", str(tmp_path / "budget.sqlite"))
+    monkeypatch.setenv("OPENAI_API_KEY", "test-key")
+    response = {"model": "gpt-5-mini", "choices": [{"message": {"content": '{"verdict":"supported"}'}}],
+                "usage": {"prompt_tokens": 15, "completion_tokens": 5}}
+    monkeypatch.setattr(httpx, "post", lambda *a, **k: httpx.Response(200, json=response))
+    client = llm.OpenAICompatLLM("openai", "gpt-5-mini")
+    limited = llm.BudgetedLLM(client, daily_tokens=20)
+    messages = [{"role": "user", "content": "question, current law and version"}]
+    assert not limited.complete(messages).cached
+    monkeypatch.setattr(httpx, "post", lambda *a, **k: pytest.fail("paid request after daily cap"))
+    assert limited.complete(messages).cached and limited.spent_today() == 20
+    with pytest.raises(llm.BudgetExhausted):
+        limited.complete([{"role": "user", "content": "question, amended law and version"}])
+    with pytest.raises(llm.BudgetExhausted):
+        limited.complete(messages, max_tokens=50)
+    assert client._db is not None
+    client._db.close()
+
+
 def test_helper_model_handles_guard_and_follow_up_rewriting(index):
     """Only the final answer uses the (possibly paid) answer model; the short calls go to the helper."""
     helper = FakeLLM(lambda m: '{"relevant": true, "question": "What must a breach notification to the supervisory authority contain?"}')
     main = _fake_from_sources()
-    answer_question("and what must it contain?", index=index, llm=main, lang="en", guard=True, helper=helper,
-                    history=[{"role": "user", "content": "How fast must a data breach be notified?"},
-                             {"role": "assistant", "content": "Within 72 hours."}])
+    result = answer_question("and what must it contain?", index=index, llm=main, lang="en", guard=True, helper=helper,
+                             history=[{"role": "user", "content": "How fast must a data breach be notified?"},
+                                      {"role": "assistant", "content": "Within 72 hours."}])
     assert len(helper.calls) == 1 and len(main.calls) == 1
+    assert len(result.usage["helpers"]) == 1 and "text" not in result.usage["helpers"][0]
 
 
 def test_budget_keeps_counting_in_memory_when_storage_fails(tmp_path, monkeypatch):
@@ -508,6 +534,28 @@ def test_answer_and_helper_share_one_paid_budget(tmp_path, monkeypatch):
     answer.complete([])
     helper.complete([])
     assert answer.spent_today() == helper.spent_today() == 100
+
+
+@pytest.mark.parametrize("content", ["", '{"answer":'])
+def test_paid_unusable_completions_are_counted_but_never_cached(tmp_path, monkeypatch, content):
+    import httpx
+
+    from copilot import llm
+
+    monkeypatch.setattr(llm, "CACHE", tmp_path)
+    monkeypatch.setenv("COPILOT_BUDGET_DB", str(tmp_path / "budget.sqlite"))
+    monkeypatch.setenv("OPENAI_API_KEY", "test-key")
+    body = {"choices": [{"message": {"content": content}, "finish_reason": "length"}],
+            "usage": {"prompt_tokens": 13, "completion_tokens": 7}}
+    monkeypatch.setattr(httpx, "post", lambda *a, **k: httpx.Response(200, json=body))
+    client = llm.OpenAICompatLLM("openai", "gpt-5-mini")
+    limited = llm.BudgetedLLM(client, daily_tokens=20)
+    with pytest.raises(llm.LLMError, match="empty|truncated"):
+        limited.complete([])
+    assert limited.spent_today() == 20
+    with pytest.raises(llm.BudgetExhausted):
+        limited.complete([])
+    client._db.close()
 
 
 def test_empty_completion_is_a_provider_failure(monkeypatch):
