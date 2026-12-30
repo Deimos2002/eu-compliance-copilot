@@ -59,6 +59,13 @@
           background: var(--bg); color: var(--ink); font-size: 15px; box-shadow: 0 18px 50px -18px rgb(0 0 0 / .35);
           opacity: 0; transform: translateY(-8px); transition: opacity .2s, transform .28s var(--ease), display .28s allow-discrete, overlay .28s allow-discrete; }
   @media (min-width: 861px) { .app.open ~ #menu { right: calc(var(--panel) + 20px); } }
+  @media (min-width: 861px) and (max-width: 1500px) {
+    .open .bar { padding-inline: 12px; gap: 0; }
+    .open .bar .ico { width: 44px; padding: 0; justify-content: center; }
+    .open .bar .ico svg { display: block; }
+    .open .bar .ico span { display: none; }
+    .open .bar b::before { display: none; }
+  }
   #menu:popover-open { opacity: 1; transform: none; }
   @starting-style { #menu:popover-open { opacity: 0; transform: translateY(-8px); } }
   .conv { display: flex; border-radius: 8px; }
@@ -73,9 +80,29 @@
 
   .scroll { position: relative; overflow-y: auto; overscroll-behavior: contain; padding: 14px 28px 24px; }
   .col { max-width: 660px; margin: 0 auto; }
-  .home { min-height: 100%; display: flex; flex-direction: column; justify-content: flex-end; }
-  .home h1 { font-size: clamp(34px, 4.4vw, 52px); line-height: 1.05; letter-spacing: -.03em; font-weight: 750; text-wrap: pretty; }
-  .home > p { font-size: 18px; color: var(--dim); margin: 14px 0 30px; max-width: 52ch; text-wrap: pretty; }
+  .bar { border-bottom: 1px solid var(--line); }
+  .bar b::before { content: "§"; display: inline-block; font: 600 21px/30px var(--law); text-align: center; width: 30px; margin-right: 10px; background: var(--mark); color: var(--on-mark); border-radius: 5px; }
+  .home { min-height: 100%; display: flex; flex-direction: column; justify-content: center; padding-block: 20px; }
+  .home h1 { font: 600 clamp(34px, 4vw, 48px)/1.12 var(--law); letter-spacing: -.035em; text-wrap: balance; }
+  .home > p { font-size: 18px; color: var(--dim); margin: 12px 0 24px; text-wrap: pretty; }
+  .home .dock { padding: 0; }
+  .home .composer { border-radius: 14px; padding: 12px; }
+  .home textarea { min-height: 78px; padding-left: 4px; }
+  .home .fine { text-align: left; }
+  .home h2 { font-size: 15px; margin: 32px 0 8px; }
+  #examples { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 24px; }
+  #examples button { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 8px; min-height: 66px; padding: 12px 0; border-top: 1px solid var(--line); font-size: 15px; }
+  #examples button:hover { text-decoration: underline; text-underline-offset: 4px; }
+  #examples svg { color: var(--dim); width: 16px; }
+  @media (max-width: 600px) {
+    #examples { grid-template-columns: 1fr; }
+    #examples button { min-height: 48px; padding: 9px 0; }
+    .home h2 { margin-top: 22px; }
+    .bar b::before { display: none; }
+    .home .composer { display: grid; gap: 4px; }
+    .home textarea { width: 100%; min-height: 58px; }
+    .home .send { justify-self: end; }
+  }
   .pills { display: flex; flex-wrap: wrap; gap: 8px; }
   .pills button { border: 1px solid var(--line); border-radius: 22px; padding: 9px 16px; min-height: 44px; font-size: 15px; transition: border-color .15s, transform .15s var(--ease); }
   .pills button:hover { border-color: var(--ink); }
@@ -103,6 +130,10 @@
   .acts button { min-height: 32px; text-decoration: underline; text-decoration-color: var(--line); text-underline-offset: 4px; transition: color .15s; }
   .acts button:hover { color: var(--ink); }
   .extract { font: 17px/1.6 var(--law); margin: 18px 0 8px; }
+  .quotes { margin-top: 14px; }
+  .quotes summary { cursor: pointer; font-size: 15px; font-weight: 600; padding-block: 10px; }
+  .quotes blockquote { margin: 8px 0 16px; padding-left: 14px; border-left: 3px solid var(--mark); font: 17px/1.5 var(--law); overflow-wrap: anywhere; }
+  .quotes b { display: block; font: 600 14px/1.6 var(--ui); }
 
   /* One request, one unknown duration: a highlighter passes over the words until the answer is here. */
   .wait span { background: linear-gradient(var(--mark), var(--mark)) no-repeat 0 / 0 100%; padding: 3px 0; animation: read 1.8s var(--ease) infinite; }
@@ -187,7 +218,8 @@
       <section class="col home" id="home">
         <h1 data-i18n="headline"></h1>
         <p data-i18n="sub"></p>
-        <div class="pills" id="examples" role="group" data-i18n-label="tryTitle"></div>
+        <h2 id="try-title" data-i18n="tryTitle"></h2>
+        <div id="examples" role="group" aria-labelledby="try-title"></div>
       </section>
       <section class="col thread" id="thread" aria-live="polite" aria-relevant="additions" hidden></section>
     </div>
@@ -221,21 +253,23 @@ const T = {
     history: "Conversations", del: "Supprimer",
     gdprName: "RGPD", gdprRef: "Règlement (UE) 2016/679", aiaName: "Règlement IA", aiaRef: "Règlement (UE) 2024/1689",
     headline: "Que souhaitez-vous vérifier ?",
-    sub: "Posez votre question en langage courant. Je réponds à partir des textes officiels et je vous montre les mots exacts de l'article.",
-    tryTitle: "Exemples de questions",
+    sub: "Posez une question sur le RGPD ou le règlement européen sur l’IA. Ouvrez ensuite les articles cités pour vérifier la réponse.",
+    tryTitle: "Exemples à adapter",
     placeholder: "Par exemple : dans quel délai notifier une violation de données ?", placeholderShort: "Posez votre question…", placeholderFollow: "Poser une question de suivi…", send: "Envoyer",
     noPii: "Ne saisissez pas de données personnelles",
     disclaimer: "Système d'IA. Information générale, pas un avis juridique.",
-    // [short label, full question sent]: the full wording retrieves the right article.
-    suggestions: [["Dans quel délai notifier une violation de données ?", "Dans quel délai faut-il notifier une violation de données à l'autorité de contrôle ?"],
-                  ["Un chatbot doit-il dire qu'il est une IA ?", "Un chatbot doit-il indiquer aux utilisateurs qu'il est une IA ?"],
-                  ["Quand faut-il désigner un DPO ?", "Quand faut-il désigner un délégué à la protection des données ?"],
-                  ["Quelles pratiques d'IA sont interdites ?", "Quelles pratiques d'IA sont interdites par le règlement sur l'IA ?"]],
+    replace: "Remplacer votre brouillon par cet exemple ?", quotes: "Citations",
+    checked: "Un second contrôle par IA a comparé la réponse aux passages cités. Aucune validation juridique humaine.",
+    withheld: "Conclusion non affichée", evidence: "Passages officiels", basis: "Sources par ligne",
+    suggestions: ["Dans quel délai faut-il notifier une violation de données à l'autorité de contrôle ?",
+                  "Un chatbot doit-il indiquer aux utilisateurs qu'il est une IA ?",
+                  "Quand faut-il désigner un délégué à la protection des données ?",
+                  "Quelles pratiques d'IA sont interdites par le règlement sur l'IA ?"],
     followTitle: "Poursuivre :", followups: ["Quelles sont les sanctions ?", "Y a-t-il des exceptions ?", "À qui cela s'applique-t-il ?"],
     status: { verified: "Vérifié", partially_verified: "Partiellement vérifié", unverified: "Non vérifié", refused: "Hors des sources", unavailable: "Service saturé", off_topic: "Hors périmètre", clarify: "À préciser", error: "Erreur" },
     verdict: {
       verified: (n) => n > 1 ? `${n} citations conformes au texte officiel` : "Citation conforme au texte officiel",
-      partially_verified: (n, m) => `${n} citation${n > 1 ? "s" : ""} vérifiée${n > 1 ? "s" : ""}, ${m} rejetée${m > 1 ? "s" : ""} et retirée${m > 1 ? "s" : ""}`,
+      partially_verified: (n, m) => m ? `${n} citation${n > 1 ? "s" : ""} vérifiée${n > 1 ? "s" : ""}, ${m} rejetée${m > 1 ? "s" : ""} et retirée${m > 1 ? "s" : ""}` : "Une citation a été raccourcie pour correspondre au texte officiel",
       unverified: () => "Aucune citation n'a pu être vérifiée : la réponse n'est pas affichée",
       refused: () => "Les passages officiels retrouvés ne répondent pas à cette question",
       unavailable: () => "Voici les passages officiels les plus pertinents, sans commentaire",
@@ -249,6 +283,7 @@ const T = {
     thinking: "Lecture des textes officiels",
     consolidated: (d) => `version consolidée du ${d}`, published: "texte publié au Journal officiel",
     grounding: { other_regulation: "Les citations sont conformes au texte officiel, mais aucune ne provient du règlement visé par la question : vérifiez la réponse dans ce règlement",
+                 missing_regulation: "La question mentionne les deux règlements. Les citations ne couvrent pas les dispositions des deux textes",
                  recitals_only: "Les citations sont conformes au texte officiel, mais toutes proviennent de considérants, qui éclairent le règlement sans fixer d'obligations : vérifiez la réponse dans ses articles",
                  uncited_provision: "Les citations sont conformes au texte officiel, mais la réponse s'appuie aussi sur des dispositions qu'elle ne cite pas : vérifiez ces passages dans le texte" },
     dateIssue: "Les citations sont conformes au texte officiel, mais une date de la réponse ne correspond pas aux dates d'application du règlement sur l'IA (article 113 modifié) : voir la correction ci-dessous",
@@ -262,20 +297,23 @@ const T = {
     history: "Conversations", del: "Delete",
     gdprName: "GDPR", gdprRef: "Regulation (EU) 2016/679", aiaName: "EU AI Act", aiaRef: "Regulation (EU) 2024/1689",
     headline: "What do you need to check?",
-    sub: "Ask in plain language. I answer from the official texts and show you the exact words of the article.",
-    tryTitle: "Example questions",
+    sub: "Ask about the GDPR or the EU AI Act. Open any citation to check the answer against the official text.",
+    tryTitle: "Start with an example and edit it",
     placeholder: "For example: how quickly must a data breach be notified?", placeholderShort: "Ask a question…", placeholderFollow: "Ask a follow-up…", send: "Send",
     noPii: "Do not enter personal data",
     disclaimer: "AI system. General information, not legal advice.",
-    suggestions: [["How quickly must a data breach be notified?", "How quickly must a personal data breach be notified to the supervisory authority?"],
-                  ["Must a chatbot say it is an AI?", "Must a chatbot tell users that it is an AI?"],
-                  ["When is a data protection officer required?", "When must an organisation appoint a data protection officer?"],
-                  ["Which AI practices are prohibited?", "Which AI practices are prohibited by the AI Act?"]],
+    replace: "Replace your draft with this example?", quotes: "Quotations",
+    checked: "A second AI check compared the answer with the cited passages. No human legal review.",
+    withheld: "Conclusion withheld", evidence: "Official passages", basis: "Sources by line",
+    suggestions: ["How quickly must a personal data breach be notified to the supervisory authority?",
+                  "Must a chatbot tell users that it is an AI?",
+                  "When must an organisation appoint a data protection officer?",
+                  "Which AI practices are prohibited by the AI Act?"],
     followTitle: "Continue:", followups: ["What are the penalties?", "Are there exceptions?", "Who does this apply to?"],
     status: { verified: "Verified", partially_verified: "Partially verified", unverified: "Not verified", refused: "Outside the sources", unavailable: "Service busy", off_topic: "Out of scope", clarify: "Needs detail", error: "Error" },
     verdict: {
       verified: (n) => n > 1 ? `${n} quotations match the official text` : "Quotation matches the official text",
-      partially_verified: (n, m) => `${n} quotation${n > 1 ? "s" : ""} verified, ${m} rejected and removed`,
+      partially_verified: (n, m) => m ? `${n} quotation${n > 1 ? "s" : ""} verified, ${m} rejected and removed` : "A quotation was shortened to match the official text",
       unverified: () => "No quotation could be verified, so the answer is not shown",
       refused: () => "The official passages retrieved do not answer this question",
       unavailable: () => "Here are the most relevant official passages, without commentary",
@@ -289,6 +327,7 @@ const T = {
     thinking: "Reading the official texts",
     consolidated: (d) => `consolidated text of ${d}`, published: "text as published in the Official Journal",
     grounding: { other_regulation: "The quotations match the official text, but none comes from the regulation the question is about: check the answer against that regulation",
+                 missing_regulation: "Your question mentions both regulations. The citations do not cover binding provisions from both",
                  recitals_only: "The quotations match the official text, but they all come from recitals, which explain the regulation without setting obligations: check the answer against its articles",
                  uncited_provision: "The quotations match the official text, but the answer also relies on provisions it does not quote: check those parts against the law" },
     dateIssue: "The quotations match the official text, but a date in the answer does not match the AI Act's application dates (Article 113 as amended): see the correction below",
@@ -485,6 +524,7 @@ function answerMsg(d, retry) {
   const t = T[lang], st = d.status || "error", cites = d.citations || [], srcs = d.sources || [], rej = d.rejected || [];
   const grounding = d.grounding_issue && t.grounding[d.grounding_issue] && t.grounding[d.grounding_issue] + ((d.uncited || []).length ? ` (${d.uncited.map(refName).join(", ")})` : "");
   const good = ["verified", "partially_verified"].includes(st), dates = (d.date_issues || []).length > 0 || !!grounding;
+  const withheld = st === "unverified" && !!d.claim_check;
   const verdict = grounding || (dates ? t.dateIssue : (t.verdict[st] || t.verdict.error)(cites.length, rej.length));
   for (const x of d.law || []) LAW[x.doc] = x;
   const el = document.createElement("article"), l = esc(d.lang || lang);
@@ -492,17 +532,25 @@ function answerMsg(d, retry) {
   for (const c of cites) if (!chips.some((x) => x.ref === c.ref)) chips.push(c);
   const chip = (id, ref, k = "") => `<button type="button" class="chip" aria-expanded="false" aria-controls="law" data-id="${esc(id)}" data-k="${k}">${esc(refName(ref))}</button>`;
   const extract = (x, k) => {
-    const s = srcs.find((y) => y.ref === x.ref && y.header === x.header);
+    const s = srcs.find((y) => x.chunk_id ? y.chunk_id === x.chunk_id : y.ref === x.ref && y.header === x.header);
     return `<p class="extract" lang="${l}">${esc(x.text)}</p>${s ? chip(s.chunk_id, x.ref, k) : `<b>${esc(refName(x.ref))}</b>`}`;
   };
+  const lines = String(d.answer || "").split("\n").filter(x => x.trim());
+  const basis = (d.line_sources || []).map((labels, i) => {
+    const refs = [...new Set(cites.filter(c => labels.includes(c.label)).map(c => refName(c.ref)))];
+    return `<li>${esc(lines[i])}<br><b>${refs.map(esc).join(", ")}</b></li>`;
+  }).join("");
   el.innerHTML = `
     ${d.standalone_question ? `<p class="side">${t.interp} ${esc(d.standalone_question)}</p>` : ""}
     ${(d.redactions || []).length ? `<p class="side">${t.redacted} <b>${d.redactions.map((c) => esc(t.cats[c] || c)).join(", ")}</b></p>` : ""}
-    ${(good && !dates) || st === "about" ? "" : `<p class="side${["error", "unverified"].includes(st) || dates ? " bad" : ""}"><b>${esc(t.status[st] || st)}.</b> ${esc(verdict)}.</p>`}
+    ${withheld ? `<p class="side bad"><b>${t.withheld}</b></p>` : (good && !dates) || ["about", "clarify", "off_topic"].includes(st) ? "" : `<p class="side${["error", "unverified"].includes(st) || dates ? " bad" : ""}"><b>${esc(t.status[st] || st)}.</b> ${st === "unavailable" && !d.extracts?.length ? "" : esc(verdict) + "."}</p>`}
     <div class="md" lang="${l}">${md(d.answer)}</div>
-    ${(d.extracts || []).map(extract).join("")}
+    ${cites.length ? `<details class="quotes"><summary>${t.quotes} (${cites.length})</summary>${cites.map(c => `<blockquote lang="${l}"><b>${esc(refName(c.ref))}</b>${esc(c.quote)}</blockquote>`).join("")}</details>` : ""}
+    ${basis ? `<details class="quotes"><summary>${t.basis}</summary><ol style="padding-left: 1.5em">${basis}</ol></details>` : ""}
+    ${withheld && d.extracts?.length ? `<details class="quotes" ${d.claim_check === "incident" ? "open" : ""}><summary>${t.evidence}</summary>${d.extracts.map(extract).join("")}</details>` : (d.extracts || []).map(extract).join("")}
     <div class="foot">${chips.map((c) => chip(c.chunk_id, c.ref)).join("")}${good && !dates ? `<span>${esc(verdict)}</span>` : ""}
       <div class="acts">${retry ? `<button type="button" class="retry">${t.retry}</button>` : ""}${srcs.length ? `<button type="button" class="read" aria-expanded="false" aria-controls="law">${t.read(srcs.length)}</button>` : ""}<button type="button" class="copy">${t.copy}</button></div></div>
+    ${d.claim_check === "supported" ? `<p class="asof">${t.checked}</p>` : ""}
     ${(d.law || []).length ? `<p class="asof">${d.law.map((x) => esc(lawLine(x))).join(" · ")}</p>` : ""}`;
   el.querySelectorAll(".chip").forEach((b) => b.addEventListener("click", () =>
     showLaw(d, b.dataset.id, b, b.dataset.k && d.extracts[b.dataset.k].text.replace(/\s*\[…\]$/, ""))));
@@ -531,7 +579,7 @@ function followUps(c) {
 function message(c, i) {
   const m = c.thread[i];
   if (m.role === "user") return userMsg(m.text);
-  const prev = c.thread[i - 1], failed = m.data.status === "error" && i === c.thread.length - 1 && prev?.role === "user";
+  const prev = c.thread[i - 1], failed = (["error", "unavailable"].includes(m.data.status) || m.data.claim_check === "unavailable") && i === c.thread.length - 1 && prev?.role === "user";
   return answerMsg(m.data, failed ? () => { if (busy) return; c.thread.splice(i - 1, 2); save(); render(); ask(prev.text); } : null);
 }
 function waiting() {
@@ -561,6 +609,11 @@ function renderMenu() {
 function frame() {   // what depends on whether a conversation is open
   const c = conv(), t = T[lang], empty = !c || !c.thread.length;
   $("#home").hidden = !empty; $("#thread").hidden = empty; $("#new-chat").hidden = empty;
+  const dock = $(".dock"), parent = empty ? $("#home") : $("#chat");
+  if (dock.parentElement !== parent) {
+    parent.insertBefore(dock, empty ? $("#try-title") : null);
+    grow();
+  }
   $("#q").placeholder = empty ? (narrow() ? t.placeholderShort : t.placeholder) : t.placeholderFollow;   // the long example wraps on a phone
   renderMenu();
 }
@@ -598,8 +651,13 @@ function setLang(l) {
   document.querySelectorAll("[data-i18n-label]").forEach((e) => e.setAttribute("aria-label", t[e.dataset.i18nLabel]));
   document.querySelectorAll("[data-lang]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.lang === l)));
   docLinks();
-  $("#examples").innerHTML = t.suggestions.map(([label, full]) => `<button type="button" data-q="${esc(full)}">${esc(label)}</button>`).join("");
-  $("#examples").querySelectorAll("button").forEach((b) => b.addEventListener("click", () => ask(b.dataset.q)));
+  $("#examples").innerHTML = t.suggestions.map(full => `<button type="button">${esc(full)}<svg aria-hidden="true" viewBox="0 0 24 24"><path d="M19 19 5 5m0 12V5h12"/></svg></button>`).join("");
+  $("#examples").querySelectorAll("button").forEach((b) => b.addEventListener("click", () => {
+    if (q.value.trim() && !t.suggestions.includes(q.value) && !confirm(t.replace)) return;
+    q.value = b.textContent;
+    q.dispatchEvent(new Event("input"));
+    q.focus();
+  }));
   setTheme(theme); closeLaw();
   render(); save();
 }
@@ -610,7 +668,7 @@ function history(thread) {
   const turns = [];
   for (const m of thread) {
     if (m.role === "user") turns.push({ role: "user", content: m.text.slice(0, 2000) });
-    else if (m.data && !["error", "unavailable", "off_topic", "clarify", "about"].includes(m.data.status)) {  // canned fallback texts are not context
+    else if (m.data && !["error", "unavailable", "unverified", "off_topic", "clarify", "about"].includes(m.data.status)) {  // canned fallback texts are not context
       const refs = [...new Set((m.data.citations || []).map((c) => c.ref))].join(", ");
       const body = String(m.data.answer || "").slice(0, 1400);
       turns.push({ role: "assistant", content: refs ? `${body}\n[Sources: ${refs}]` : body });
@@ -642,13 +700,18 @@ async function ask(text) {
     const r = await fetch("/api/ask", { method: "POST", headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ question: text, lang, history: hist }) });
     const body = await r.json().catch(() => ({}));
-    data = r.ok ? body : { status: "error", answer: typeof body.detail === "string" ? body.detail : T[lang].netError };
+    data = r.ok && body?.status ? body : { status: "error", answer: typeof body?.detail === "string" ? body.detail : T[lang].netError };
   } catch (_) {
     data = { status: "error", answer: T[lang].netError };
   }
   c.thread.push({ role: "assistant", data }); c.updated = Date.now(); busy = false; save();
   $("#send").disabled = q.value.trim().length < 2;
-  if (current !== c.id) return renderMenu();   // the visitor moved to another conversation while waiting
+  if (current !== c.id) {
+    renderMenu();
+    const active = conv(), f = active && followUps(active);
+    if (f && !th.querySelector(".follow")) th.appendChild(f);
+    return;
+  }
   th.querySelector(".wait")?.remove();
   add(message(c, c.thread.length - 1));
   const f = followUps(c); if (f) add(f);
@@ -664,10 +727,12 @@ async function ask(text) {
 // ---------- composer & chrome ----------
 const q = $("#q");
 function grow() { q.style.height = "auto"; q.style.height = Math.min(q.scrollHeight, 190) + "px"; }
-q.addEventListener("input", () => { grow(); $("#send").disabled = !!busy || q.value.trim().length < 2; });
+q.addEventListener("input", () => {
+  grow(); $("#send").disabled = !!busy || q.value.trim().length < 2;
+});
 q.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); $("#form").requestSubmit(); } });
 $("#form").addEventListener("submit", (e) => { e.preventDefault(); if (busy || q.value.trim().length < 2) return; const v = q.value; q.value = ""; grow(); if (touch()) q.blur(); ask(v); });
-$("#new-chat").addEventListener("click", () => { current = null; save(); closeLaw(); render(); if (!touch()) q.focus(); });
+$("#new-chat").addEventListener("click", () => { current = null; save(); closeLaw(); render(); q.dispatchEvent(new Event("input")); if (!touch()) q.focus(); });
 $("#theme").addEventListener("click", () => setTheme(THEMES[(THEMES.indexOf(theme) + 1) % THEMES.length]));
 document.querySelectorAll("[data-lang]").forEach((b) => b.addEventListener("click", () => { if (b.dataset.lang !== lang) setLang(b.dataset.lang); }));
 $("#scrim").addEventListener("click", closeLaw);

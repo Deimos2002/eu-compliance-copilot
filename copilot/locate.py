@@ -28,10 +28,12 @@ def contents(by_id: dict, lang: str) -> dict[str, str]:
             if c["lang"] == lang and c.get("kind") in ("article", "annex") and c.get("article_ref")}
 
 
-def pick(question: str, index, lang: str, llm: LLM) -> list[str]:
+def pick(question: str, index, lang: str, llm: LLM, ranking: list | None = None) -> list[str]:
     """Article references ("GDPR Art. 8"), most important first; empty on any failure (search still answers)."""
     try:
-        near = {h.chunk.get("article_ref") for h in getattr(index, "base", index).search(question, lang, SHORTLIST)}
+        if ranking is None:
+            ranking = getattr(index, "base", index).search(question, lang, SHORTLIST)
+        near = {h.chunk.get("article_ref") for h in ranking[:SHORTLIST]}
         toc = {ref: title for ref, title in contents(index.by_id, lang).items() if ref in near or ref in CORE}
         listing = "\n".join(f"{ref}: {title}" for ref, title in toc.items())
         comp = llm.complete([{"role": "system", "content": SYSTEM.format(n=MAX_PICKS)},

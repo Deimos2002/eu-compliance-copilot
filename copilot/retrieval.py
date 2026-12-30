@@ -168,8 +168,13 @@ class DiverseIndex:
         self.by_id = getattr(base, "by_id", {})
 
     def search(self, query: str, lang: str, k: int = 6) -> list[Hit]:
-        ranked, seen = [], set()
         base = self.base.search(query, lang, max(self.depth, k))
+        return self.select(base, k)
+
+    def select(self, ranking: list[Hit], k: int) -> list[Hit]:
+        """Use the original search depth even when sharing a longer ranking with the article picker."""
+        base = ranking[:max(self.depth, k)]
+        ranked, seen = [], set()
         for h in base:
             ref = h.chunk.get("article_ref") or h.chunk["chunk_id"]
             if ref not in seen:

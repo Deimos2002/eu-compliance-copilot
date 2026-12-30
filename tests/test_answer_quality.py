@@ -2,7 +2,7 @@
 the ingested corpus."""
 import json
 
-from copilot.answer import answer_question, tidy_layout, uncited_provisions, with_linked_provisions
+from copilot.answer import answer_question, grounding_issue, tidy_layout, uncited_provisions, with_linked_provisions
 from copilot.llm import FakeLLM
 from copilot.retrieval import BM25Index, Hit, expand_query
 from copilot.verify import check_citation
@@ -36,6 +36,30 @@ A50_1 = _chunk("aiact.en.art50.1", "AI Act Art. 50(1)", "Providers shall ensure 
                "are informed that they are interacting with an AI system.", doc="aiact", article=50, paragraph=1)
 ALL = [A33_1, A33_5, A34_1, A22_1, A26_1, A26_11, A50_1]
 BY_ID = {c["chunk_id"]: c for c in ALL}
+
+
+def test_incomplete_or_malformed_evidence():
+    q = "How do the GDPR and AI Act apply together?"
+    assert grounding_issue(q, [A22_1]) == "missing_regulation"
+    assert grounding_issue(q, [A22_1, A26_1]) is None
+    valid = [{"source": "S1", "quote": A33_1["text"]}]
+    for raw, answer in [([None], "Claim"), ({"source": "S1"}, "Claim"), (valid, ""), (valid, "(Art. 33).")]:
+        llm = FakeLLM(lambda _, r=raw, a=answer: json.dumps({"answer": a, "citations": r}))
+        res = answer_question("Personal data breach?", index=BM25Index([A33_1]), llm=llm)
+        assert res.status == "unverified" and res.answer != answer and not res.citations
+
+
+def test_inserted_articles_are_distinct():
+    for text in ("See (AI Act Art. 4a).", "Voir (article 4 bis du règlement sur l’IA)."):
+        assert uncited_provisions(text, [{"ref": "AI Act Art. 4"}]) == ["AI Act Art. 4a"]
+        assert not uncited_provisions(text, [{"ref": "AI Act Art. 4a"}])
+
+
+def test_annex_classification_includes_rule_and_exception():
+    annex = _chunk("aiact.en.anxIII", "AI Act Annex III", "Hiring", "aiact", "annex")
+    parts = [_chunk(f"aiact.en.art6.{n}", f"AI Act Art. 6({n})", "Rule", "aiact", paragraph=n) for n in (1, 2, 3)]
+    hits = with_linked_provisions([Hit(annex, 1)], {c["chunk_id"]: c for c in parts}, "Is it high-risk?")
+    assert [h.chunk for h in hits] == [annex, *parts[1:]]
 
 
 def _ids(hits):

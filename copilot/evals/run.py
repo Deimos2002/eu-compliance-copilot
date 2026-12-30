@@ -85,7 +85,8 @@ def main() -> None:
                 break
             row = base | metrics.dify_row(q, res)
         elif args.mode == "rag":
-            row = base | metrics.rag_row(q, answer_question(q["question"], index=index, llm=llm, lang=q["lang"], k=args.k))
+            row = base | metrics.rag_row(q, answer_question(q["question"], index=index, llm=llm, lang=q["lang"],
+                                                           k=args.k, reviewer=llm))
         else:
             row = base | metrics.closed_row(q, closed_book(q["question"], llm=llm, lang=q["lang"]))
         if judge_llm is not None and q["gold_refs"]:

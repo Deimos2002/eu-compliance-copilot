@@ -44,7 +44,11 @@ async def embeddings(request: Request) -> dict:
 async def chat(request: Request) -> dict:
     body = await request.json()
     user = body["messages"][-1]["content"]
-    if "SOURCES:" not in user:  # the short input-guard call
+    if body["messages"][0]["content"].startswith("Review an EU law answer"):
+        await asyncio.sleep(0.5)
+        review = json.loads(user)
+        content = {"verdict": "supported", "sources": [review["cited"][:1] for _ in review["lines"]]}
+    elif "SOURCES:" not in user:  # the short input-guard call
         await asyncio.sleep(0.5)
         content = {"in_scope": True}
     else:

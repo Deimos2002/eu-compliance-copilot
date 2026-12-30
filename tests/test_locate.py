@@ -41,6 +41,23 @@ def test_picked_article_leads_the_sources():
     assert res.status == "verified" and res.citations[0]["ref"] == "GDPR Art. 8"
 
 
+def test_shared_search_preserves_both_depths(monkeypatch):
+    from copilot.retrieval import DiverseIndex
+
+    calls = []
+
+    def search(query, lang, k):
+        calls.append(k)
+        return [Hit(CONSENT, 1), Hit(CHILD, 0.5)][:k]
+
+    monkeypatch.setattr(INDEX, "search", search)
+    llm = FakeLLM(lambda _: "{}")
+    result = answer_question("child consent", index=DiverseIndex(INDEX, depth=1), k=1, lang="en", llm=llm)
+    assert len(calls) == 1
+    assert "GDPR Art. 8:" in llm.calls[0][1]["content"]
+    assert [s["ref"] for s in result.sources] == ["GDPR Art. 7"]
+
+
 @pytest.mark.parametrize("reply, expected", [
     ('{"provisions": ["GDPR Art. 8", "GDPR Art. 999", "GDPR Art. 8"]}', ["GDPR Art. 8"]),  # not in the list, repeated
     ('{"provisions": ["GDPR Art. 8: Conditions applicable to child\'s consent"]}', ["GDPR Art. 8"]),  # gpt-5-mini

@@ -31,6 +31,9 @@ def rag_row(q: dict, res) -> dict:
         "answer": res.answer,
         "usage": res.usage,
         "rewrite": getattr(res, "rewrite", None),
+        "claim_check": getattr(res, "claim_check", None),
+        "question": q.get("question"),
+        "citations": [{"ref": c["ref"], "quote": c["quote"]} for c in res.citations],
     }
 
 
@@ -118,10 +121,11 @@ def summarize(mode: str, rows: list[dict]) -> dict:
         pos = [r for r in answered(with_gold)]
         s["wrong_ref_rate"] = round(sum(bool(r["wrong_refs"]) for r in pos) / len(pos), 3) if pos else None
     usage = [r["usage"] for r in rows if r.get("usage")]
+    reviews = [u["review"] for u in usage if u.get("review")]
     s["tokens"] = {
-        "input": sum(u.get("input_tokens", 0) for u in usage),
-        "output": sum(u.get("output_tokens", 0) for u in usage),
-        "cached_calls": sum(bool(u.get("cached")) for u in usage),
+        "input": sum(u.get("input_tokens", 0) for u in usage + reviews),
+        "output": sum(u.get("output_tokens", 0) for u in usage + reviews),
+        "cached_calls": sum(bool(u.get("cached")) for u in usage + reviews),
     }
     lat = sorted(u["latency_s"] for u in usage if u.get("latency_s") is not None)
     if lat:

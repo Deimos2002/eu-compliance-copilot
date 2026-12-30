@@ -9,12 +9,12 @@ import json
 import re
 from dataclasses import asdict, dataclass, field
 
-from copilot import dates, locate, plain, telemetry
+from copilot import claims, dates, locate, plain, telemetry
 from copilot.guard import assess, has_domain_terms
-from copilot.ingest.eurlex import law_versions
+from copilot.ingest.eurlex import _LATIN, law_versions
 from copilot.llm import LLM, PAID, LLMError
 from copilot.pii import redact
-from copilot.retrieval import BM25Index, Hit, detect_lang, fold
+from copilot.retrieval import BM25Index, DiverseIndex, Hit, detect_lang, fold
 from copilot.verify import check_citations
 
 DISCLOSURE = {
@@ -28,12 +28,8 @@ UNVERIFIED = {
     "en": "I could not verify an answer against the official texts. Please consult the passages below directly.",
 }
 UNAVAILABLE = {
-    "fr": "Le service de rédaction des réponses est momentanément indisponible (quota gratuit du modèle de langage "
-          "atteint ou incident chez le fournisseur). Voici les passages officiels les plus pertinents pour votre "
-          "question ; réessayez dans quelques minutes pour obtenir une réponse rédigée.",
-    "en": "The answer-writing service is temporarily unavailable (the language model's free quota is used up, or the "
-          "provider has an incident). Here are the most relevant official passages for your question; try again in a "
-          "few minutes for a written answer.",
+    "fr": "Je n’ai pas pu préparer de réponse. Réessayez dans quelques minutes.",
+    "en": "I couldn’t prepare an answer. Please try again in a few minutes.",
 }
 MAX_EXTRACTS = 3
 PAID_ANSWER_MAX_TOKENS = 6000  # complete lists from whole articles are long: 2500 ran out on 2 of 25 benchmark questions
@@ -61,12 +57,9 @@ SYSTEM_RAG = """You answer questions about the EU General Data Protection Regula
 
 Rules:
 - Use ONLY the numbered sources below. Do not rely on memory.
-- Write the answer in {lang_name}, for a non-expert: short sentences, plain words.
-- Start with a one- or two-sentence direct answer to exactly what was asked. Then, if needed, one short line per item,
-  naming the provision in brackets, e.g. "(Art. 22(2)(a))". Short lines, but a complete answer: never drop a condition
-  or an exception to save words. Leave out neighbouring rules the question does not ask about (asked who must appoint
-  a data protection officer, do not add the officer's qualities or contact details). Use your own plain words in the
-  answer: the quotations go in "citations" only.
+- Answer in {lang_name}. Speak directly to the reader in plain words. Lead with the decision, deadline or definition
+  in one or two short sentences. Skip greetings, restating the question and closing summaries. Expand unfamiliar
+  acronyms once. For several items use one short line per item. Name provisions in brackets, e.g. "(Art. 22(2)(a))".
 - State each rule with the exceptions and conditions the text attaches to it, in the same line, e.g. "public
   authorities, except courts acting in their judicial capacity". Never say "all", "always", "only" or "must" where the
   text is narrower, and never extend a requirement to items the text does not apply it to: when points (a), (b), (c)
@@ -75,14 +68,17 @@ Rules:
 - Say who bears each duty exactly as the text does. What the Commission, the Board, an authority or a monitoring or
   certification body must do is not a duty of the controller, processor, provider or deployer. A data protection
   officer informs, advises and monitors: it is the controller or processor that must ensure or provide.
-- When the question describes a case, decide that case first ("No, this processing is not lawful, because ..."), then
-  say whether another route in the sources would allow it, and on what conditions.
+- For a case, explain the outcome and why, then any lawful alternative and its conditions. If a missing fact changes
+  the outcome, explain both branches briefly and ask one specific question instead of guessing.
 - When the question asks how two things relate, say what links them in the sources, not only what each one is.
 - Every provision you name in brackets must also be among your "citations"; do not rely on one you do not cite.
 - Begin with "Yes" or "No" only when the question can be answered by yes or no.
+- Put the threshold in the opening sentence. For a deadline state the event, clock start and limit together.
+  Spell out definitions that narrow a rule; never replace a defined subtype with the entire category.
+  In French, use a shared introductory clause and parallel verbs instead of repeating the same subject in every bullet.
 - Treat the facts the user gives as settled and apply the law to them: "you are an employer", not "if you are an
-  employer". Write "if" only for a fact the user has not given. When an Annex III point in the sources covers the use
-  described, say the system is high-risk under that point and name it, e.g. "(Annex III, point 4(a))". Never tell the
+  employer". Write "if" only for a fact the user has not given. For an Annex III use, name the point, e.g.
+  "(Annex III, point 4(a))", and check AI Act Art. 6(3) for exceptions and profiling before concluding high risk. Never tell the
   user to confirm or check a fact the question already gives.
 - For fines, find the paragraph whose list of articles covers the provision asked about (a range such as "25 to 39"
   includes 33) and give that tier only. Do not restate general principles the question did not ask.
@@ -95,9 +91,7 @@ Rules:
   copied word for word from that source (the 8 to 25 decisive words, no paraphrase, no translation). The quotations
   are shown to the user below the answer: put them in "citations", not in the answer text, and never write source
   labels such as "[S2]" in the answer.
-- If the question asks about conditions or exceptions, include every one the sources state.
-- When the sources list items (cases, obligations, prohibited practices, points (a), (b), (c)...), give every item,
-  including those in later paragraphs of the same article. Never stop after the first few.
+- Include all relevant list items, even in later paragraphs.
 - Recitals only explain the articles: never present a recital as an exception or an obligation.
 - An obligation "limited to" something still applies in that reduced form; it is not an exception.
 - If the sources answer only part of the question, answer that part and say what they do not cover. Set "status" to
@@ -116,12 +110,11 @@ RULES_SITUATION = """- If users describe their own situation and ask what they m
   no duty); under it, one line per duty starting with "- ". Each duty in one group only, no dates repeated in the
   groups, no closing summary. Stay under 250 words.
 """
-RULES_BREACH = """- Personal data breach: after the opening sentence, one line per step, each starting with "- ", in this order (never
-  only a summary sentence): contain it, fitted to the facts (e.g. ask the recipient of a misdirected file to delete it
-  and confirm in writing), as a practical measure to address the breach, not a separate duty; record it, as every
-  breach is documented, notified or not; notify the supervisory authority within 72 hours unless the breach is
-  unlikely to result in a risk, with what the notification must contain; tell the people affected only if it is likely
-  to result in a HIGH risk, unless an exemption applies. Keep "risk" (authority) and "high risk" (people) apart.
+RULES_BREACH = """- Personal data breach: distinguish roles. Processors notify the controller without undue delay after awareness.
+  For a controller asking what to do, give one "- " line per step: contain it, fitted to the facts (practical advice);
+  document every breach; notify the authority without undue delay and where feasible within 72 hours of awareness
+  unless risk is unlikely (give required contents and explain delays); tell affected people without undue delay for
+  likely HIGH risk unless exempt. For a narrow question give only the relevant steps and qualifications.
 """
 RULES_AI_ACT = """- When a duty binds only some kinds of user, decide from the facts given whether this user is one and say it plainly,
   without "if you are". E.g. Art. 27 binds public bodies, private bodies providing public services, and any deployer,
@@ -169,34 +162,20 @@ Return only JSON: {"relevant": true|false, "question": "..."}"""
 
 GUARD_MSG = {
     "about": {
-        "fr": "J'aide à comprendre deux règlements européens, le **RGPD** et le **règlement sur l'IA**, à partir de leurs "
-              "textes officiels publiés sur EUR-Lex.\n\n"
-              "- **Ce que je fais** : je réponds à vos questions sur les obligations, les droits, les délais, les "
-              "sanctions et les dates d'application, en français ou en anglais.\n"
-              "- **Comment** : chaque réponse cite mot pour mot les articles sur lesquels elle s'appuie. Chaque "
-              "citation est vérifiée dans le texte officiel avant d'être affichée, et vous pouvez ouvrir l'article "
-              "complet depuis la réponse.\n"
-              "- **Mes limites** : je ne donne pas d'avis juridique et je ne traite ni les autres lois, ni le droit "
-              "national.\n\n"
-              "Essayez par exemple : « Dans quel délai faut-il notifier une violation de données ? » ou « Un chatbot "
-              "doit-il indiquer qu'il est une IA ? »",
-        "en": "I help you understand two EU regulations, the **GDPR** and the **AI Act**, from their official texts on "
-              "EUR-Lex.\n\n"
-              "- **What I do**: I answer questions about obligations, rights, deadlines, fines and application dates, "
-              "in English or French.\n"
-              "- **How**: every answer quotes the articles it relies on, word for word. Each quotation is checked "
-              "against the official text before you see it, and you can open the full article from the answer.\n"
-              "- **Limits**: I do not give legal advice, and I do not cover other laws or national rules.\n\n"
-              "Try for example: \"How quickly must a data breach be notified?\" or \"Must a chatbot tell users that it "
-              "is an AI?\"",
+        "fr": "Je peux vous expliquer le RGPD et le règlement sur l'IA en français ou en anglais. "
+              "Ouvrez une citation pour lire l’article sur lequel repose la réponse.\n\n"
+              "Par exemple : « Notre chatbot doit-il indiquer qu’il est une IA ? »\n\n"
+              "Je ne donne pas d’avis juridique et je ne couvre pas le droit national.",
+        "en": "I can explain the GDPR and the EU AI Act in English or French. "
+              "Open a citation to read the article behind the answer.\n\n"
+              "For example, does your chatbot have to tell people it’s an AI?\n\n"
+              "I can’t give legal advice or interpret national law.",
     },
     "off_topic": {
-        "fr": "Hors périmètre : je couvre uniquement le RGPD et le règlement européen sur l'IA.\n"
-              "Question proche que je peux traiter : « Dans quel délai faut-il notifier une violation de données ? » ou "
-              "« Un chatbot doit-il indiquer qu'il est une IA ? »",
-        "en": "Out of scope: I only cover the GDPR and the EU AI Act.\n"
-              "A question I can answer: \"How quickly must a data breach be notified?\" or \"Must a chatbot tell users "
-              "that it is an AI?\"",
+        "fr": "Je peux répondre aux questions sur le RGPD et le règlement européen sur l'IA.\n"
+              "Par exemple : « Un chatbot doit-il indiquer qu'il est une IA ? »",
+        "en": "I can help with the GDPR and the EU AI Act.\n"
+              "For example, does a chatbot have to tell people it’s an AI?",
     },
     "injection": {
         "fr": "Je ne suis pas les demandes qui modifient mes instructions.\n"
@@ -205,10 +184,10 @@ GUARD_MSG = {
               "A question I can answer: \"When must an organisation appoint a data protection officer?\"",
     },
     "clarify": {
-        "fr": "Formulez la demande comme une question sur le RGPD ou le règlement sur l'IA.\n"
-              "Par exemple : « Quand faut-il désigner un délégué à la protection des données ? »",
-        "en": "Please phrase this as a question about the GDPR or the AI Act.\n"
-              "For example: \"When must an organisation appoint a data protection officer?\"",
+        "fr": "Que voulez-vous vérifier dans le RGPD ou le règlement sur l'IA ?\n"
+              "Décrivez votre rôle et la situation, sans nommer les personnes concernées.",
+        "en": "What would you like to check under the GDPR or the AI Act?\n"
+              "Tell me your role and what happened. Leave out names and personal details.",
     },
 }
 
@@ -239,6 +218,8 @@ class AnswerResult:
     date_issues: list[dict] = field(default_factory=list)  # AI Act dates in the answer that disagree with copilot.dates
     grounding_issue: str | None = None  # verbatim quotes that cannot carry the answer: see grounding_issue()
     uncited: list[str] = field(default_factory=list)  # provisions the answer names in brackets but does not quote
+    claim_check: str | None = None  # automated review outcome, separate from quotation matching
+    line_sources: list[list[str]] = field(default_factory=list)  # cited labels per nonempty line of reviewed prose
 
     def to_dict(self) -> dict:
         return asdict(self)
@@ -310,10 +291,14 @@ def _applies(chunk: dict) -> str:
 
 def _sources_block(hits) -> tuple[str, dict[str, dict]]:
     labels, parts = {}, []
+    previous = None
     for i, h in enumerate(hits, 1):
         label = f"S{i}"
         labels[label] = h.chunk
-        parts.append(f"[{label}] {h.chunk['header']} ({h.chunk['ref']}{_applies(h.chunk)})\n{h.chunk['text']}")
+        header = h.chunk["header"]
+        title = "" if header == previous else header + " "
+        parts.append(f"[{label}] {title}({h.chunk['ref']}{_applies(h.chunk)})\n{h.chunk['text']}")
+        previous = header
     return "\n\n".join(parts), labels
 
 
@@ -351,7 +336,8 @@ _TESTING = re.compile(r"\btest|essai|sandbox|bac à sable", re.I)
 def without_unasked(hits: list, query: str) -> list:
     """Drop penalties (Art. 99) and real-world testing (Art. 60) unless the question is about them: they rank on
     words such as "deployer" or "provider", and gpt-5-mini then lists them as duties."""
-    unasked = {ref for ref, rx in (("AI Act Art. 99", _FINES), ("AI Act Art. 60", _TESTING)) if not rx.search(query)}
+    explicit = set() if named_docs(query) == {"gdpr"} else set(re.findall(r"\bart(?:icle)?\.?\s*(60|99)\b", query, re.I))
+    unasked = {f"AI Act Art. {n}" for n, rx in (("99", _FINES), ("60", _TESTING)) if n not in explicit and not rx.search(query)}
     return [h for h in hits if h.chunk.get("article_ref") not in unasked] or hits
 
 
@@ -412,6 +398,8 @@ LINKED: list[tuple[str | None, re.Pattern | None, tuple[tuple[str, int | None], 
     # The breach rule of the prompt covers them.
     ("GDPR Art. 33", None, (("GDPR Art. 33", None), ("GDPR Art. 34", None)), False),
     ("GDPR Art. 34", None, (("GDPR Art. 33", None), ("GDPR Art. 34", None)), False),
+    # Annex III alone omits the exception and the overriding rule for profiling.
+    ("AI Act Annex III", None, (("AI Act Art. 6", 2), ("AI Act Art. 6", 3)), False),
     # A deployer of a high-risk system deciding about people: tell them (26(11)); automated decisions (GDPR Art. 22).
     # The impact assessment (Art. 27(1)) binds only some deployers: the model must say whether this one is.
     ("AI Act Art. 26", _DEPLOYING, (("AI Act Art. 26", 11), ("AI Act Art. 27", 1), ("GDPR Art. 22", None)), True),
@@ -442,8 +430,14 @@ def with_linked_provisions(hits: list, by_id: dict, query: str) -> list:
         return hits
     lang, have = hits[0].chunk["lang"], {h.chunk["chunk_id"] for h in hits}
     wanted = linked_targets(hits, query)
+    incident = any(h.chunk.get("article_ref") == "AI Act Art. 73" for h in hits)
+    if incident:
+        wanted.add(("AI Act Art. 73", None))
+    if not wanted:
+        return hits
     extra = [c for c in by_id.values() if c["lang"] == lang and c.get("kind") in ("article", "annex") and c["chunk_id"] not in have
-             and _is_target(c, wanted)]
+             and (_is_target(c, wanted) or (incident and c.get("article_ref") == "AI Act Art. 3"
+                                          and "49)" in c["text"] and "infrastructure" in c["text"]))]
     extra.sort(key=lambda c: (c["doc"], c.get("article") or 0, c.get("paragraph") or 0, c["chunk_id"]))
     return hits + [Hit(c, 0.0) for c in extra]
 
@@ -551,12 +545,20 @@ def with_full_articles(hits: list, by_id: dict, max_articles: int = MAX_FULL_ART
 def answer_question(
     question: str, *, index: BM25Index, llm: LLM, lang: str | None = None, k: int = 6, expand_opening: bool = True,
     history: list[dict] | None = None, guard: bool = False, helper: LLM | None = None, full_articles: bool = True,
+    reviewer: LLM | None = None,
 ) -> AnswerResult:
     """helper: model for the short guard and follow-up rewriting calls (e.g. a free model when ``llm`` is paid).
-    full_articles: give the model the whole text of the best-ranked articles (off only to measure its effect)."""
+    full_articles: give the model the whole text of the best-ranked articles (off only to measure its effect).
+    reviewer: the API and RAG evaluations pass the budgeted answer model for a separate, final check."""
     with telemetry.span("copilot.answer", **{"copilot.k": k}) as s:
         res = _answer_question(question, index=index, llm=llm, lang=lang, k=k, expand_opening=expand_opening,
                                history=history, guard=guard, helper=helper or llm, full_articles=full_articles)
+        if reviewer is not None and res.status == "refused" and res.sources:
+            # Free text generated on an insufficient-sources branch has no verified evidence.
+            res.answer = ("Je n’ai pas trouvé de réponse dans les passages disponibles." if res.lang == "fr"
+                          else "I couldn’t find an answer in the available passages.")
+        if res.status in ("verified", "partially_verified"):
+            claims.screen(res, getattr(index, "by_id", {}), reviewer)
         telemetry.set_attrs(
             s,
             **{
@@ -659,12 +661,18 @@ def _answer_question(question: str, *, index, llm: LLM, lang: str | None, k: int
     # Redaction placeholders and "my name is" preambles are noise for retrieval; the LLM still sees them.
     search_query = re.sub(r"\[(?:NAME|EMAIL|PHONE|IBAN|NIR|CARD|IP)\]|\b(?:my name is|je m['’]appelle)\b", " ", standalone, flags=re.I)
     with telemetry.span("copilot.retrieve", **{"copilot.k": k}) as rs:
+        picking = full_articles and bool(getattr(index, "by_id", None))
+        ranking = None
         try:
-            hits = index.search(search_query, lang, k)
+            if picking and isinstance(index, DiverseIndex) and search_query == standalone:
+                ranking = index.base.search(search_query, lang, max(index.depth, k, locate.SHORTLIST))
+                hits = index.select(ranking, k)
+            else:
+                hits = index.search(search_query, lang, k)
         except LLMError:  # a vector-only index with the embeddings API down (hybrid indexes fall back themselves)
             res.status, res.answer, res.error_kind = "unavailable", UNAVAILABLE[lang], "provider"
             return res
-        picks = locate.pick(standalone, index, lang, helper) if full_articles and getattr(index, "by_id", None) else []
+        picks = locate.pick(standalone, index, lang, helper, ranking) if picking else []
         hits = with_located(hits, index.by_id, picks, lang) if picks else hits
         if expand_opening and getattr(index, "by_id", None):
             hits = with_opening_paragraphs(hits, index.by_id)
@@ -690,6 +698,13 @@ def _answer_question(question: str, *, index, llm: LLM, lang: str | None, k: int
     extra = "".join(rules.format(lang_name=LANG_NAME[lang]) for rules, on in (
         (RULES_SITUATION, own), (RULES_AI_ACT, ai_act), (RULES_AMENDED, note),
         (RULES_BREACH, any(h.chunk.get("article_ref") in ("GDPR Art. 33", "GDPR Art. 34") for h in hits))) if on)
+    refs = {h.chunk.get("article_ref") for h in hits}
+    if "GDPR Art. 22" in refs and re.search(r"automat|profil|art(?:icle)?\.? 22", standalone, re.I):
+        extra += "- Art. 22: state both effects thresholds, sole automation, exceptions and applicable safeguards, including for authorising laws and sensitive data.\n"
+    if "GDPR Art. 28" in refs and re.search(r"contrac|contrat|agreement", standalone, re.I):
+        extra += "- For processor contract terms include controller rights and obligations, objection to changes under general authorisation, and limits on prior notice of legally required processing.\n"
+    if "AI Act Art. 73" in refs:
+        extra += "- Art. 73: one line per deadline, name death, widespread infringement and the precise critical infrastructure event in Art. 3(49)(b). Explain when an incomplete report is allowed and the required follow-up.\n"
     to_check = linked_targets(hits, standalone, check_only=True) if own else set()
     linked = list(dict.fromkeys(h.chunk["ref"] for h in hits if h.chunk.get("kind") == "article"
                                 and _is_target(h.chunk, to_check)))
@@ -722,15 +737,19 @@ def _answer_question(question: str, *, index, llm: LLM, lang: str | None, k: int
                         for h in extract_order(hits)[:MAX_EXTRACTS]]
         res.error_kind = "quota" if ("429" in str(exc) or "quota" in str(exc).lower()) else "provider"
         return res
-    except ValueError as exc:
-        res.status, res.answer = "error", f"{type(exc).__name__}: {exc}"[:300]
+    except ValueError:
+        res.status, res.answer = "error", UNAVAILABLE[lang]
         return res
     res.model = comp.model
     res.usage = {"input_tokens": comp.input_tokens, "output_tokens": comp.output_tokens, "latency_s": comp.latency_s, "cached": comp.cached}
 
     # The AMENDMENTS note is our own summary, not law: a quote of it is dropped, not counted against the answer,
     # whether labelled AMENDMENTS or attributed to a source (gpt-5-mini puts its date lines under Art. 113).
-    cited = [c for c in data.get("citations") or [] if str(c.get("source", "")).strip().upper() != NOTE
+    raw = data.get("citations") or []
+    if not isinstance(raw, list) or any(not isinstance(c, dict) for c in raw):
+        res.status, res.answer = "unverified", UNVERIFIED[lang]
+        return res
+    cited = [c for c in raw if str(c.get("source", "")).strip().upper() != NOTE
              and NOTE not in str(c.get("quote") or "") and not _quotes_note(str(c.get("quote") or ""), note)]
     checks = check_citations(cited, labels)
     res.citations = [{"label": c.label, "chunk_id": c.chunk_id, "ref": c.ref, "quote": c.quote} for c in checks if c.valid]
@@ -754,6 +773,9 @@ def _answer_question(question: str, *, index, llm: LLM, lang: str | None, k: int
         res.status = "partially_verified" if (res.rejected or res.grounding_issue
                                               or any(c.reason == "trimmed" for c in checks)) else "verified"
         res.answer = without_bracket_refs(with_quoted_list(answer, res.citations))
+        if not re.search(r"\w", res.answer):
+            res.status, res.answer, res.citations = "unverified", UNVERIFIED[lang], []
+            return res
         if plain.enabled():
             text, res.rewrite, usage = plain.rewrite(question, res.answer, [c["quote"] for c in res.citations], lang, llm)
             # Defence in depth: the verifier re-checks every verified quote that appears in the rewritten text.
@@ -788,16 +810,20 @@ def grounding_issue(question: str, cited: list[dict]) -> str | None:
     """The verifier proves a quote is verbatim, not that its provision is about the question. A breach question
     answered from memory cited GDPR Recital 23 and AI Act Art. 71(1) ("EU database"), every quote verbatim.
     An answer needs at least one quote from binding text (an article or annex) of the regulation the question
-    names, or of either regulation when it names none. Otherwise say why: "other_regulation" when no quote comes
+    names (both when it names both), or of either regulation when it names none. Otherwise say why: "other_regulation" when no quote comes
     from the named regulation, "recitals_only" when they are all recitals of it. ``cited``: the cited chunks."""
-    docs = named_docs(question) or set(_NAMES)
-    if any(c.get("doc") in docs and c.get("kind") != "recital" for c in cited):
+    docs = named_docs(question)
+    binding = {c.get("doc") for c in cited if c.get("kind") in ("article", "annex")}
+    if len(docs) > 1 and not docs.issubset(binding):
+        return "missing_regulation"
+    docs = docs or set(_NAMES)
+    if binding & docs:
         return None
     return "recitals_only" if any(c.get("doc") in docs for c in cited) else "other_regulation"
 
 
 _DOC_LABEL = r"(GDPR|RGPD|AI\s*Act|AIA|r[èe]glement\s+(?:IA|sur\s+l['’]\s?IA))"
-_PROVISION = re.compile(r"(?:\b(Art(?:icles?|\.)?|article)\s*(\d+)|\b(Annexe?)\s+([IVXLC]+)\b|\b(Recitals?|consid[ée]rants?)"
+_PROVISION = re.compile(r"(?:\b(Art(?:icles?|\.)?|article)\s*(\d+[a-f]?\b)|\b(Annexe?)\s+([IVXLC]+)\b|\b(Recitals?|consid[ée]rants?)"
                         r"\s*(\d+))", re.I)
 _BRACKETED = re.compile(r"\(((?:[^()]|\([^()]*\))*)\)")
 
@@ -827,7 +853,11 @@ def provisions(text: str) -> list[tuple[str | None, str, str]]:
                 else:
                     doc = next(iter(whole)) if len(whole) == 1 else None
                 kind = "art" if m.group(1) else "annex" if m.group(3) else "recital"
-                num = m.group(2) or (m.group(4) or "").upper() or m.group(6)
+                num = (m.group(2) or "").lower() or (m.group(4) or "").upper() or m.group(6)
+                if kind == "art":
+                    suffix = re.match(r"\s+([a-z]+)\b", part[m.end():], re.I)
+                    if suffix:
+                        num += _LATIN.get(suffix[1].lower(), "")
                 if (doc, kind, num) not in out:
                     out.append((doc, kind, num))
     return out
@@ -890,7 +920,14 @@ def without_bracket_refs(text: str) -> str:
     text = re.sub(r"(?m)^([ \t]*[-*•] .*?):[ \t]*\0[\0 \t]*$(?!\n[ \t]+[-*•])", r"\1.", "".join(out) + text[i:])
     text = re.sub(r"[ \t]+([.,;:])", r"\1", text.replace("\0", ""))
     text = re.sub(r":\.(?!\.)", ".", text)  # "... capacity: (Art. 37(1)(a))." left ":."
-    return re.sub(r"(?<![.])([.!?])\.(?!\.)", r"\1", text)  # "...systems). (Art. 113)." left a second full stop
+    text = re.sub(r"(?<![.])([.!?])\.(?!\.)", r"\1", text)
+    # A generated reference sometimes carries a surplus closing parenthesis.
+    lines = text.split("\n")
+    for pos, line in enumerate(lines):
+        body = re.sub(r"^\s*(?:[-*] )?[a-z0-9]+\)\s+", "", line, flags=re.I)
+        if body.count(")") > body.count("("):
+            lines[pos] = re.sub(r"\)(?=[.;:]?\s*$)", "", line)
+    return "\n".join(lines)
 
 
 def with_quoted_list(answer: str, citations: list[dict]) -> str:

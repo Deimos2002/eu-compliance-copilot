@@ -380,7 +380,21 @@ Response (abridged):
 `law` names the text each regulation was answered from: `as_of` is the date of the consolidated version for an
 amended act, `null` for an act read as published. `date_issues` lists AI Act dates in the answer that disagree
 with `copilot/dates.py`, and `grounding_issue` is `other_regulation` or `recitals_only` when no quotation comes from
-an article or annex of the regulation the question names; the status is then `partially_verified`.
+an article or annex of the regulation the question names. `missing_regulation` flags a question naming both
+laws when only one or neither has binding support. `uncited_provision` flags missing article citations.
+
+The API and RAG evaluations run a second check on the final wording using the configured answer model.
+`claim_check: "supported"` means the model returned a list of cited source labels for every nonempty line
+(`line_sources`). It can still misinterpret a passage or repeat the first call's mistake. `verified` describes
+quotation matching, never approval by counsel. When the check rejects the answer or cannot finish, the API
+withholds the draft (`unverified`) and returns a short explanation and available official extracts.
+`usage.review` records this call's token counts and latency separately. It costs an additional model call
+unless a deterministic check stops the draft first. Historical benchmarks predate this change.
+
+The [regression cases](eval/benchmarks/claim-failures.jsonl) are three answers from the public demo on
+30 December 2026. All 27 quotations matched the official text, but the answers omitted conditions or
+misstated deadlines. They test known failure modes. See the [offline measurements](results/evals/prompt-profile.md)
+for the scope and cost of these checks.
 
 ## Deployment
 

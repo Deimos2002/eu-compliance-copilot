@@ -277,6 +277,9 @@ def test_penalties_and_testing_only_when_asked():
     assert refs("What must we do as deployer of a CV-ranking tool?") == ["AI Act Art. 26"]
     assert refs("What fines apply to a deployer?") == ["AI Act Art. 26", "AI Act Art. 99"]
     assert refs("Can we test it with real applicants first?") == ["AI Act Art. 26", "AI Act Art. 60"]
+    assert refs("What does Article 99 of the AI Act say?") == ["AI Act Art. 26", "AI Act Art. 99"]
+    assert refs("Que dit l’article 60 ?") == ["AI Act Art. 26", "AI Act Art. 60"]
+    assert refs("Que dit l’article 60 du RGPD ?") == ["AI Act Art. 26"]
 
 
 def test_note_gives_the_model_the_art_50_date():

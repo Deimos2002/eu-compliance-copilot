@@ -157,6 +157,8 @@ def test_normalize_french_quotes():
 
 def _fake_from_sources(status="answered", quote_from=1, bogus=False):
     def respond(messages):
+        if messages[0]["content"].startswith("Review an EU law answer"):
+            return '{"verdict":"supported","sources":[["S1"]]}'
         user = messages[-1]["content"]
         block = user.split(f"[S{quote_from}]", 1)[1].split("\n", 2)[1]
         quote = "invented words that never appear in any source text" if bogus else " ".join(block.split()[:12])

@@ -203,7 +203,11 @@ def create_app(index: BM25Index | None = None, llm=None, limiter: ratelimit.Rate
                                 headers={"Retry-After": str(int(wait) + 1)})
         rid, t0 = uuid.uuid4().hex[:8], time.monotonic()
         res = answer_question(body.question, index=get_index(), llm=get_llm(), lang=body.lang, guard=True,
-                              history=[t.model_dump() for t in body.history], helper=get_helper())
+                              history=[t.model_dump() for t in body.history], helper=get_helper(), reviewer=get_llm())
+        review = res.usage.get("review", {})
+        if res.claim_check:
+            log.info("review id=%s result=%s tokens_in=%s tokens_out=%s latency=%s", rid, res.claim_check,
+                     review.get("input_tokens", 0), review.get("output_tokens", 0), review.get("latency_s", 0))
         # Never the question or answer text: lengths, counts, statuses, the model and token usage only.
         log.info("ask id=%s lang=%s qlen=%d turns=%d status=%s latency=%.2fs model=%s tokens_in=%s tokens_out=%s "
                  "cached=%s citations=%d rejected=%d error=%s redacted=%s", rid, res.lang, len(body.question),
