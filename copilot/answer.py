@@ -568,7 +568,8 @@ def answer_question(
             draft = res.answer
             feedback: list[str] = []
             claims.screen(res, by_id, reviewer, feedback)
-            if reviewer and res.claim_check in ("effects", "incident", "contract", "breach", "incomplete", "unsupported"):
+            if reviewer and res.claim_check in ("effects", "incident", "contract", "breach", "portability",
+                                                "incomplete", "unsupported"):
                 res = _correct(res, draft, feedback, by_id, llm, reviewer)
         res.elapsed_s = round(time.monotonic() - started, 3)
         telemetry.set_attrs(
@@ -759,8 +760,10 @@ def _answer_question(question: str, *, index, llm: LLM, lang: str | None, k: int
         # The language model is unreachable, rate-limited or out of free quota. Retrieval still worked, so
         # answer extractively: say so plainly and show the most relevant official passages, verbatim.
         res.status, res.answer = "unavailable", UNAVAILABLE[lang]
-        res.extracts = [{"ref": h.chunk["ref"], "header": h.chunk["header"], "text": _trim(h.chunk["text"])}
-                        for h in extract_order(hits)[:MAX_EXTRACTS]]
+        primary = claims.fallback_passages(standalone, list(labels.values()))
+        res.extracts = ([{k: c[k] for k in ("ref", "header", "text", "chunk_id")} for c in primary] or
+                        [{"ref": h.chunk["ref"], "header": h.chunk["header"], "text": _trim(h.chunk["text"])}
+                         for h in extract_order(hits)[:MAX_EXTRACTS]])
         res.error_kind = "quota" if ("429" in str(exc) or "quota" in str(exc).lower()) else "provider"
         return res
     except ValueError:

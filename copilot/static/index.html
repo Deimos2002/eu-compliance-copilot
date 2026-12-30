@@ -550,7 +550,7 @@ function answerMsg(d, retry) {
     <div class="md" lang="${l}">${md(d.answer)}</div>
     ${cites.length ? `<details class="quotes"><summary>${t.quotes} (${cites.length})</summary>${cites.map(c => `<blockquote lang="${l}"><b>${esc(refName(c.ref))}</b>${esc(c.quote)}</blockquote>`).join("")}</details>` : ""}
     ${basis ? `<details class="quotes"><summary>${t.basis}</summary><ol style="padding-left: 1.5em">${basis}</ol></details>` : ""}
-    ${withheld && d.extracts?.length ? `<details class="quotes" ${d.claim_check === "incident" ? "open" : ""}><summary>${t.evidence}</summary>${d.extracts.map(extract).join("")}</details>` : (d.extracts || []).map(extract).join("")}
+    ${withheld && d.extracts?.length ? `<details class="quotes" open><summary>${t.evidence}</summary>${d.extracts.map(extract).join("")}</details>` : (d.extracts || []).map(extract).join("")}
     <div class="foot">${chips.map((c) => chip(c.chunk_id, c.ref)).join("")}${good && !dates ? `<span>${esc(verdict)}</span>` : ""}
       <div class="acts">${retry ? `<button type="button" class="retry">${t.retry}</button>` : ""}${srcs.length ? `<button type="button" class="read" aria-expanded="false" aria-controls="law">${t.read(srcs.length)}</button>` : ""}<button type="button" class="copy">${t.copy}</button></div></div>
     ${d.claim_check === "supported" ? `<p class="asof">${t.checked}</p>` : ""}

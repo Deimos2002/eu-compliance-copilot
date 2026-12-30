@@ -27,6 +27,9 @@ if the answer gives conditional guidance and asks for a decisive fact. Reject ir
 If a line lacks support from cited passages, reject the answer."""
 
 MESSAGES = {
+    "portability": (
+        "Check which data you provided, whether processing is automated and whether it is based on consent or a contract. Direct transmission also depends on technical feasibility.",
+        "Vérifiez quelles données vous avez fournies, si le traitement est automatisé et s’il repose sur le consentement ou un contrat. La transmission directe dépend aussi de sa faisabilité technique."),
     "breach": (
         "Check the risk to people’s rights and freedoms. The controller’s notification duty depends on that risk. When did the controller become aware of the breach?",
         "Vérifiez le risque pour les droits et libertés des personnes. L’obligation de notification du responsable en dépend. Quand a-t-il pris connaissance de la violation ?"),
@@ -81,6 +84,12 @@ def _wrong_limit(q: str, a: str) -> bool:
 def issue(question: str, answer: str, refs: set[str]) -> str | None:
     """Conservative EN/FR omission checks. Passing these rules is not a legal opinion."""
     q, a = fold(question), fold(answer)
+    if "GDPR Art. 20" in refs and re.search(r"portabilit|directly to another controller|directement.*responsable", q) and re.search(
+            r"\bwhen\b|conditions|quand|dans quels cas|what data|quelles donnees", q):
+        if not (re.search(r"provid|suppli|gave|fourn|communiqu", a)
+                and re.search(r"automat", a) and re.search(r"consent", a) and re.search(r"contra", a)
+                and re.search(r"consent.{0,100}\b(?:or|ou)\b.{0,55}contra|contra.{0,100}\b(?:or|ou)\b.{0,55}consent", a)):
+            return "portability"
     if ("GDPR Art. 33" in refs and re.search(r"\b72\s*(?:h|hours?|heures?)\b", a)
             and re.search(r"authority|autorite|controller|responsable", a + " " + q)
             and not (re.search(r"risk|risque", a) and re.search(
@@ -142,6 +151,24 @@ def _review(res: AnswerResult, llm: LLM, law: dict[str, str], feedback: list[str
     return "supported"
 
 
+def fallback_passages(question: str, chunks: list[dict]) -> list[dict]:
+    """Put the operative paragraphs ahead of definitions and unrelated opening paragraphs."""
+    q = fold(question)
+    targets: list[str] = []
+    if re.search(_DEATH, q) and re.search(r"incident", q):
+        targets = ["AI Act Art. 73(4)", "AI Act Art. 73(1)", "AI Act Art. 73(5)", "AI Act Art. 73(9)", "AI Act Art. 73(10)"]
+    elif re.search(r"candidat|applicant|recruit|recrut", q) and re.search(r"high.risk|haut risque", q):
+        targets = ["AI Act Annex III", "AI Act Art. 6(2)", "AI Act Art. 6(3)", "AI Act Art. 6(4)"]
+    elif re.search(r"withdraw|retir|revoqu", q) and "consent" in q:
+        targets = ["GDPR Art. 7(3)"]
+    elif re.search(r"portabilit|directly to another controller|directement.*responsable", q):
+        targets = [f"GDPR Art. 20({p})" for p in (1, 2, 3, 4)]
+    elif re.search(r"ai literacy|maitrise de l.ia", q):
+        targets = ["AI Act Art. 4(1)"]
+    return [c for ref in targets for c in chunks if c["ref"] == ref and (
+        ref != "AI Act Annex III" or re.search(r"recru", c["text"], re.I))]
+
+
 def screen(res: AnswerResult, by_id: dict, reviewer: LLM | None, feedback: list[str] | None = None) -> None:
     chunks = {s["label"]: by_id[s["chunk_id"]] for s in res.sources if s["chunk_id"] in by_id}
     refs = {chunks[c["label"]].get("article_ref") or c["ref"].split("(")[0]
@@ -183,4 +210,6 @@ def screen(res: AnswerResult, by_id: dict, reviewer: LLM | None, feedback: list[
         selected.extend(c for c in chunks.values() if c.get("article_ref") == "AI Act Art. 3" and "49)" in c["text"])
     if problem == "contract":
         selected = [c for c in selected if c.get("paragraph") in (2, 3, 4, 9)]
-    res.extracts = [{k: c[k] for k in ("ref", "header", "text", "chunk_id")} for c in (selected if focus else selected[:3])]
+    primary = fallback_passages(res.standalone_question or res.question, list(chunks.values()))
+    res.extracts = [{k: c[k] for k in ("ref", "header", "text", "chunk_id")}
+                    for c in (primary or (selected if focus else selected[:3]))]

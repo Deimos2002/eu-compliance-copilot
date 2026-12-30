@@ -386,10 +386,15 @@ laws when only one or neither has binding support. `uncited_provision` flags mis
 The API and RAG evaluations run a second check on the final wording using the configured answer model.
 `claim_check: "supported"` means the model returned a list of cited source labels for every nonempty line
 (`line_sources`). It can still misinterpret a passage or repeat the first call's mistake. `verified` describes
-quotation matching, never approval by counsel. When the check rejects the answer or cannot finish, the API
-withholds the draft (`unverified`) and returns a short explanation and available official extracts.
-`usage.review` records this call's token counts and latency separately. It costs an additional model call
-unless a deterministic check stops the draft first. Historical benchmarks predate this change.
+quotation matching, never approval by counsel. For some common questions the API starts with a bilingual
+draft tied to a fingerprint of the relevant law (`usage.guide`). It reviews these drafts too.
+
+On a material rejection, the API allows one correction using the same sources. The replacement must pass
+quotation, grounding, date and claim checks. If verification fails or cannot finish, the API withholds
+the draft (`unverified`) and shows available official passages. `coverage` distinguishes `complete`,
+`partial` and `conditional` responses. `usage.review` and `usage.repair` record model costs in tokens;
+`usage.repair.review` covers the final check. See the [deployed comparison](results/evals/completion.md)
+for the results on recurring questions and the remaining gaps on fresh ones.
 
 The [regression cases](eval/benchmarks/claim-failures.jsonl) are three answers from the public demo on
 30 December 2026. All 27 quotations matched the official text, but the answers omitted conditions or

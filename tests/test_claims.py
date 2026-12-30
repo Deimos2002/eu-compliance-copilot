@@ -4,7 +4,7 @@ import pytest
 
 from copilot import guides
 from copilot.answer import AnswerResult, answer_question, with_linked_provisions, without_bracket_refs
-from copilot.claims import issue, screen
+from copilot.claims import fallback_passages, issue, screen
 from copilot.config import CHUNKS, EVAL_DIR
 from copilot.llm import FakeLLM, LLMError
 from copilot.retrieval import BM25Index, Hit
@@ -69,6 +69,31 @@ def test_breach_risk_exception_cannot_be_replaced_by_a_different_threshold():
     assert issue(q, a + " Tell people in case of high risk.", {"GDPR Art. 33"}) == "breach"
     assert issue(q, a + " This does not apply if risk is unlikely.", {"GDPR Art. 33"}) is None
     assert issue("Quand notifier l’autorité ?", "Dans les 72 heures.", {"GDPR Art. 33"}) == "breach"
+
+
+def test_portability_conditions_and_fallback_order():
+    q = "When can I have data sent directly to another controller?"
+    refs = {"GDPR Art. 20"}
+    assert issue(q, "Automated processing based on consent or contract.", refs) == "portability"
+    assert issue(q, "Data you provided. Automated processing based on consent and contract.", refs) == "portability"
+    assert issue(q, "Data you provided. Automated processing based on consent or contract.", refs) is None
+    chunks = [{"ref": f"GDPR Art. 20({p})"} for p in (2, 1, 4, 3)]
+    assert [c["ref"] for c in fallback_passages(q, chunks)] == sorted(c["ref"] for c in chunks)
+
+
+@pytest.mark.skipif(not CHUNKS.exists(), reason="run python -m copilot.ingest")
+def test_fallback_starts_with_the_relevant_law():
+    from copilot.lakehouse import read_chunks
+    chunks = [c for c in read_chunks(CHUNKS) if c["lang"] == "fr"]
+    for q, expected in [
+        ("Incident grave avec décès ?", "AI Act Art. 73(4)"),
+        ("Un classement des candidatures à haut risque ?", "AI Act Annex III"),
+        ("Retirer son consentement ?", "GDPR Art. 7(3)"),
+    ]:
+        primary = fallback_passages(q, chunks)
+        assert primary[0]["ref"] == expected
+        if "candidatures" in q:
+            assert "AI Act Art. 6(3)" in [c["ref"] for c in primary]
 
 
 def ask(reviewer):
