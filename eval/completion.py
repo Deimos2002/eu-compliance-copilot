@@ -13,6 +13,10 @@ from copilot.verify import check_citations
 
 HOST = "https://copilot-api.ashyisland-fb3eded8.italynorth.azurecontainerapps.io"
 CASES = {
+    "cv-fr": ("fr", "Une IA qui filtre les CV pour un recrutement est-elle classée à haut risque ?"),
+    "rank-en": ("en", "Under the AI Act, is a tool that ranks job applicants high-risk?"),
+    "fatal-en": ("en", "How soon must a provider report a serious incident involving a high-risk AI system if someone died?"),
+    "rectify-fr": ("fr", "Le RGPD me permet-il de faire compléter des données personnelles incomplètes ?"),
     "withdraw": ("fr", "Est-il aussi facile de retirer mon consentement que de le donner selon le RGPD ?"),
     "portable": ("en", "Under GDPR, when can I have my personal data sent directly to another controller?"),
     "literacy": ("en", "Which staff need AI literacy under the AI Act?"),

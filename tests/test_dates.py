@@ -141,6 +141,33 @@ def test_correct_date_stays_verified(index):
                         "url": "https://eur-lex.europa.eu/legal-content/EN/TXT/?uri=CELEX:02024R1689-20260727"}]
 
 
+def test_supporting_schedule_is_shown_to_review_and_only_mapped_to_dated_line():
+    duty = _chunk("aiact.en.art4.1", "AI Act Art. 4(1)", "AI Act Art. 4",
+                  "Providers and deployers shall support the development of AI literacy of their staff.")
+    schedule = _chunk("aiact.en.art113", "AI Act Art. 113", "AI Act Art. 113", ART113)
+    answer = "AI literacy applies from 2 February 2025.\nProviders must support staff AI literacy."
+    model = FakeLLM(lambda _: json.dumps({"status": "answered", "answer": answer, "sources": ["S1"]}))
+
+    def check(messages):
+        body = json.loads(messages[-1]["content"])
+        assert body["cited"] == ["S1", "S2"] and ART113 in body["law"]["S2"]
+        return '{"verdict":"supported","coverage":"complete","sources":[["S1"],["S1"]]}'
+
+    res = answer_question("Which staff need AI literacy?", lang="en", index=BM25Index([duty, schedule]),
+                          llm=model, reviewer=FakeLLM(check))
+    assert res.status == "verified" and res.line_sources == [["S1", "S2"], ["S1"]]
+    assert res.citations[1]["quote"] == ART113
+    labels = {"S1": duty, "S2": schedule}
+    assert dates.schedule_sources("Depuis le 2 février 2025.", ["S1"], labels, "en") == ["S2"]
+    assert not dates.schedule_sources("From 2 August 2026.", ["S1"], labels, "en")
+    wrong = schedule | {"text": "Chapter V shall apply from 2 February 2025."}
+    for chunks in ([duty], [duty, wrong]):
+        reviewer = FakeLLM(lambda _: pytest.fail("No review when the statutory basis for the date is missing"))
+        result = answer_question("Which staff need AI literacy?", lang="en", index=BM25Index(chunks),
+                                 llm=model, reviewer=reviewer)
+        assert result.status == "unverified" and not result.citations
+
+
 def test_trailing_citations_label_is_dropped(index):
     # gpt-5-mini ended its answer with "Citations:", and every quotation was then pasted into the prose.
     res, _ = _ask(index, "Deployers must follow the instructions for use from 2 December 2027 (Annex III).\n\nCitations:")

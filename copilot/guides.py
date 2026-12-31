@@ -54,19 +54,35 @@ Le sous-traitant doit :
 - En fin de prestation, supprimer ou restituer toutes les données selon le choix du responsable et supprimer les copies, sauf conservation imposée par le droit de l’Union ou d’un État membre.
 - Fournir les preuves de conformité, permettre les audits et inspections du responsable ou de son mandataire et y contribuer. Signaler immédiatement toute instruction qui lui paraît contraire au droit européen ou national de la protection des données."""),
     "incident": (
-        """Report to the market surveillance authorities where the incident occurred if you provide a high-risk AI system placed on the EU market. The outer limits run from awareness by the provider or, where applicable, the deployer. Do not wait for the deadline.
+        """Providers of high-risk AI systems placed on the EU market report serious incidents to the market surveillance authorities of the Member States where the incident occurred. The outer limits run from awareness by the provider or, where applicable, the deployer.
 - General rule: report immediately once the provider establishes a causal link or its reasonable likelihood, within 15 days of awareness at most. Take severity into account.
 - Widespread infringement or serious and irreversible disruption of the management or operation of critical infrastructure: immediately, within 2 days of awareness at most.
 - Death: immediately when the provider or deployer establishes or suspects a causal link, within 10 days of awareness at most.
-If necessary to report on time, submit an incomplete initial report and follow it with a complete one.
+If necessary to report on time, you may submit an incomplete initial report. A complete report must follow.
 For Annex III systems whose providers face equivalent EU reporting duties, only incidents involving breaches of EU obligations protecting fundamental rights are reportable here. That limit also applies to devices and their safety components covered by the medical device regulations specified in Article 73(10); for those, notify the designated national authority where the incident occurred.""",
-        """Le fournisseur d’un système d’IA à haut risque mis sur le marché de l’Union signale l’incident aux autorités de surveillance du marché du lieu de l’incident. Les délais maximaux courent dès que le fournisseur ou, le cas échéant, le déployeur en a connaissance. N’attendez pas l’échéance.
-- En général : immédiatement dès que le fournisseur établit un lien de causalité ou la probabilité raisonnable d’un tel lien, au plus tard dans les 15 jours suivant la prise de connaissance. Tenez compte de la gravité.
+        """Le fournisseur d’un système d’IA à haut risque mis sur le marché de l’Union signale l’incident grave aux autorités de surveillance du marché des États membres où il s’est produit. Les délais maximaux courent dès que le fournisseur ou, le cas échéant, le déployeur en a connaissance.
+- En général : immédiatement dès que le fournisseur établit un lien de causalité ou la probabilité raisonnable d’un tel lien, au plus tard dans les 15 jours suivant la prise de connaissance. Le délai tient compte de l’ampleur de l’incident.
 - Infraction de grande ampleur ou perturbation grave et irréversible de la gestion ou du fonctionnement d’infrastructures critiques : immédiatement, au plus tard dans les 2 jours suivant la prise de connaissance.
 - Décès : immédiatement dès que le fournisseur ou le déployeur établit ou soupçonne un lien de causalité, au plus tard dans les 10 jours suivant la prise de connaissance.
 Si le respect du délai l’exige, un premier rapport incomplet est possible. Un rapport complet doit suivre.
 Pour les systèmes de l’annexe III dont le fournisseur est soumis à des obligations de signalement équivalentes en droit de l’Union, seuls les manquements aux obligations européennes protégeant les droits fondamentaux sont à signaler ici. Même limite pour les dispositifs et leurs composants de sécurité visés à l’article 73, paragraphe 10 : dans ce cas, prévenez l’autorité nationale désignée du lieu de l’incident."""),
 }
+
+
+_DEATH = (
+    """If the death is reportable under Article 73, report immediately once the provider or deployer establishes or suspects a causal link between the high-risk AI system and the serious incident.
+The deadline is at most 10 days after the provider or, where applicable, the deployer becomes aware of the serious incident. If necessary to meet the deadline, you may submit an incomplete initial report. A complete report must follow.
+For a high-risk system placed on the EU market, the provider normally reports to the market surveillance authorities of the Member States where the incident occurred.
+Two cases restrict reporting under this article to incidents involving a breach of EU obligations protecting fundamental rights:
+- Annex III systems placed on the market or put into service by providers subject to equivalent EU reporting duties.
+- Devices and their safety components covered by Regulations (EU) 2017/745 and 2017/746. In this case report to the national authority designated by the Member States where the incident occurred.""",
+    """Si le décès relève de l’obligation de signalement de l’article 73, il faut le signaler immédiatement dès que le fournisseur ou le déployeur établit ou soupçonne un lien de causalité entre le système d’IA à haut risque et l’incident grave.
+Le délai maximal est de 10 jours après la date à laquelle le fournisseur ou, le cas échéant, le déployeur a eu connaissance de l’incident grave. Si nécessaire pour respecter ce délai, un premier signalement incomplet est possible, suivi d’un signalement complet.
+Pour un système à haut risque mis sur le marché de l’Union, le fournisseur s’adresse en principe aux autorités de surveillance du marché des États membres où l’incident s’est produit.
+Dans deux cas, seuls les incidents impliquant une violation des obligations du droit de l’Union visant à protéger les droits fondamentaux sont à signaler au titre de cet article :
+- Les systèmes de l’annexe III mis sur le marché ou mis en service par des fournisseurs soumis à des obligations de signalement équivalentes en droit de l’Union.
+- Les dispositifs et leurs composants de sécurité relevant des règlements (UE) 2017/745 et 2017/746. Le signalement est alors adressé à l’autorité nationale compétente désignée par les États membres où l’incident s’est produit.""",
+)
 
 
 def topic(question: str) -> str | None:
@@ -115,9 +131,8 @@ def draft(question: str, lang: str, by_id: dict) -> tuple[list[Hit], dict] | Non
         return None
     answer = _DRAFTS[key][int(lang == "fr")]
     if intent == "death":
-        # Paragraph 4 overrides the normal limit. Retain the reporting scope and incomplete-report rule.
-        lines = answer.splitlines()
-        answer = "\n".join([lines[3].removeprefix("- "), lines[0], *lines[4:]])
+        # Paragraph 4 overrides paragraph 2. A death alone is insufficient in the two restricted regimes.
+        answer = _DEATH[int(lang == "fr")]
         chunks = [c for c in chunks if c["article_ref"] != ref or c.get("paragraph") not in (2, 3)]
     proposed = re.search(r"\b(\d+) (days|jours|hours|heures)\b", question, re.I)
     if key == "breach" and proposed and int(proposed[1]) * (24 if proposed[2].lower() in ("days", "jours") else 1) != 72:

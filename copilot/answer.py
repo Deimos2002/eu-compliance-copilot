@@ -560,6 +560,22 @@ def with_full_articles(hits: list, by_id: dict, max_articles: int = MAX_FULL_ART
     return [h for g in groups.values() for h in sorted(g, key=lambda h: (h.chunk.get("paragraph") or 0, h.chunk["chunk_id"]))]
 
 
+def _hiring_sources(question: str, lang: str, by_id: dict) -> list[Hit]:
+    """A standalone recruitment classification needs the same provisions in either language."""
+    q = fold(question)
+    if (len(q) >= 120 or not claims.hiring_classification(q) or q.count("?") > 1
+            or re.search(r"obligation|duties|gdpr|rgpd|employer|employeur|deplo|fournisseur|provider|"
+                         r"\bart(?:icle)?\b|annex|legacy|before|avant|medical|biomet|credit|prohibit|interdit|"
+                         r"assessment|analyse d.impact|sanction|fine|\b(?:and|et|or|ou|also|aussi)\b", q)):
+        return []
+    needed = {"AI Act Art. 6(2)", "AI Act Art. 6(3)", "AI Act Art. 6(4)", DATES_ARTICLE}
+    focused = [c for c in by_id.values() if c["lang"] == lang and (
+        c["ref"] in needed or (c["ref"] == "AI Act Annex III" and re.search(r"recru", c["text"], re.I)))]
+    if {c["ref"] for c in focused} != needed | {"AI Act Annex III"}:
+        return []
+    return [Hit(c, 0.0) for c in focused]
+
+
 def answer_question(
     question: str, *, index: BM25Index, llm: LLM, lang: str | None = None, k: int = 6, expand_opening: bool = True,
     history: list[dict] | None = None, guard: bool = False, helper: LLM | None = None, full_articles: bool = True,
@@ -692,10 +708,14 @@ def _answer_question(question: str, *, index, llm: LLM, lang: str | None, k: int
     # Redaction placeholders and "my name is" preambles are noise for retrieval; the LLM still sees them.
     search_query = re.sub(r"\[(?:NAME|EMAIL|PHONE|IBAN|NIR|CARD|IP)\]|\b(?:my name is|je m['’]appelle)\b", " ", standalone, flags=re.I)
     with telemetry.span("copilot.retrieve", **{"copilot.k": k}) as rs:
-        picking = full_articles and bool(getattr(index, "by_id", None))
+        hiring = (_hiring_sources(standalone, lang, getattr(index, "by_id", {}))
+                  if reviewed and full_articles and not turns else [])
+        picking = not hiring and full_articles and bool(getattr(index, "by_id", None))
         ranking = None
         try:
-            if picking and isinstance(index, DiverseIndex) and search_query == standalone:
+            if hiring:
+                hits = hiring
+            elif picking and isinstance(index, DiverseIndex) and search_query == standalone:
                 ranking = index.base.search(search_query, lang, max(index.depth, k, locate.SHORTLIST))
                 hits = index.select(ranking, k)
             else:
@@ -705,9 +725,9 @@ def _answer_question(question: str, *, index, llm: LLM, lang: str | None, k: int
             return res
         picks = locate.pick(standalone, index, lang, helper, ranking) if picking else []
         hits = with_located(hits, index.by_id, picks, lang) if picks else hits
-        if expand_opening and getattr(index, "by_id", None):
+        if not hiring and expand_opening and getattr(index, "by_id", None):
             hits = with_opening_paragraphs(hits, index.by_id)
-        if full_articles and getattr(index, "by_id", None):
+        if not hiring and full_articles and getattr(index, "by_id", None):
             hits = with_full_articles(hits, index.by_id, max(MAX_FULL_ARTICLES, len(picks)))
             hits = with_fines_articles(hits, list(index.by_id.values()), standalone)
         if getattr(index, "by_id", None):
@@ -719,15 +739,6 @@ def _answer_question(question: str, *, index, llm: LLM, lang: str | None, k: int
         res.answer = UNVERIFIED[lang]
         return res
 
-    if (reviewed and not turns and len(standalone) < 120
-            and re.search(r"candidat|applicant|recruit|recrut", standalone, re.I)
-            and re.search(r"high.risk|haut risque", standalone, re.I)
-            and not re.search(r"obligation|duties|gdpr|rgpd|employer|employeur|deplo|fournisseur|provider", standalone, re.I)):
-        # Classification needs the Annex III point, Article 6 and the application date, not every AI definition.
-        focused = [h for h in hits if h.chunk.get("article_ref") in {"AI Act Art. 6", "AI Act Art. 113"}
-                   or (h.chunk.get("article_ref") == "AI Act Annex III" and re.search(r"recru", h.chunk["text"], re.I))]
-        if {h.chunk.get("article_ref") for h in focused} == {"AI Act Annex III", "AI Act Art. 6", "AI Act Art. 113"}:
-            hits = focused
     block, labels = _set_sources(res, hits)
     ai_act = any(h.chunk.get("doc") == "aiact" for h in hits)
     own = bool(_OWN_SITUATION[lang].search(standalone))
@@ -745,6 +756,9 @@ def _answer_question(question: str, *, index, llm: LLM, lang: str | None, k: int
         extra += "- Art. 73: one line per applicable deadline. For a specific incident give only its clock, trigger and limit. For a general question cover all events including Art. 3(49)(b), scope limits and the required follow-up to an incomplete initial report.\n"
     if "AI Act Annex III" in refs:
         extra += "- Under Art. 6(3) explain the no-significant-risk threshold, what each relevant exception requires and the profiling override. No source notes in prose.\n"
+        if hiring:
+            extra += ("- For classification include Article 6(4) if relying on the derogation. Do not equate ranking "
+                      "with profiling or assume every preparatory task qualifies. Date the Annex III rule using Article 113(c)(i).\n")
     to_check = linked_targets(hits, standalone, check_only=True) if own else set()
     linked = list(dict.fromkeys(h.chunk["ref"] for h in hits if h.chunk.get("kind") == "article"
                                 and _is_target(h.chunk, to_check)))
@@ -818,8 +832,14 @@ def _with_passages(data: dict, labels: dict[str, dict]) -> dict:
             or not isinstance(ids, list) or not ids or len(ids) > len(labels)
             or not all(isinstance(k, str) and k in labels for k in ids)):
         return {}
+    selected = list(dict.fromkeys(ids))
+    # A provision's start date is metadata in the prompt. Supply the actual schedule for review too.
+    schedule = dates.schedule_sources(data["answer"], selected, labels, labels[selected[0]]["lang"])
+    if schedule is None:
+        return {}
+    selected.extend(schedule)
     return {"answer": data["answer"], "status": "answered",
-            "citations": [{"source": k, "quote": labels[k]["text"]} for k in dict.fromkeys(ids)]}
+            "citations": [{"source": k, "quote": labels[k]["text"]} for k in selected]}
 
 
 def _set_sources(res: AnswerResult, hits: list[Hit]) -> tuple[str, dict[str, dict]]:

@@ -208,7 +208,8 @@ def test_referenced_passages_must_exist_in_this_request(sources):
 
 
 @pytest.mark.parametrize("approve", [True, False])
-def test_citation_only_repair_requires_fresh_review(approve):
+@pytest.mark.parametrize("neighbour", [True, False])
+def test_citation_only_repair_requires_fresh_review(approve, neighbour):
     other = CHUNK | {"chunk_id": "gdpr.en.art33.2", "paragraph": 2, "ref": "GDPR Art. 33(2)",
                      "text": "The processor shall notify the controller without undue delay after becoming aware of a personal data breach."}
     text = "The controller must document the facts of each breach."
@@ -218,6 +219,9 @@ def test_citation_only_repair_requires_fresh_review(approve):
         body = json.loads(messages[-1]["content"])
         assert body["lines"] == [text] and QUOTE in body["law"]["S2"]
         if body["cited"] == ["S1"]:
+            if neighbour:
+                # The French hiring review marked the answer supported using a previously uncited neighbour.
+                return '{"verdict":"supported","coverage":"complete","sources":[["S2"]]}'
             return json.dumps({"verdict": "unsupported", "replacement": {"answer": text, "sources": ["S2"]}})
         assert body["cited"] == ["S2"]
         return json.dumps({"verdict": "supported" if approve else "unsupported", "coverage": "complete", "sources": [["S2"]]})
@@ -229,6 +233,49 @@ def test_citation_only_repair_requires_fresh_review(approve):
         assert res.status == "verified" and res.line_sources == [["S2"]] and res.citations[0]["quote"] == QUOTE
     else:
         assert res.status == "unverified" and not res.citations and text not in res.answer
+
+
+@pytest.mark.parametrize("groups", [
+    [["S1"], ["S1"]], [["S1"]], [["S1"], []], [["S1"], ["S2"]], [["S1"], "S1"], ["S1", ["S1"]], [["S1"], [{}]],
+])
+def test_reviewer_replacement_may_group_sources_per_line(groups):
+    # Production Article 73 review used nested sources on its proposed correction.
+    fixed = "Document the breach.\nRecord the facts."
+    model = FakeLLM(lambda _: '{"status":"answered","answer":"Ignore the facts.","sources":["S1"]}')
+
+    def review(messages):
+        body = json.loads(messages[-1]["content"])
+        if body["lines"] == ["Ignore the facts."]:
+            return json.dumps({"verdict": "unsupported", "replacement": {"answer": fixed, "sources": groups}})
+        assert body["lines"] == fixed.splitlines() and body["cited"] == ["S1"]
+        return '{"verdict":"supported","coverage":"complete","sources":[["S1"],["S1"]]}'
+
+    reviewer = FakeLLM(review)
+    res = answer_question("Document a breach?", index=BM25Index([CHUNK]), llm=model, reviewer=reviewer)
+    assert len(model.calls) == 1
+    if groups == [["S1"], ["S1"]]:
+        assert res.status == "verified" and len(reviewer.calls) == 2 and res.line_sources == groups
+    else:
+        assert res.status == "unverified" and len(reviewer.calls) == 1 and not res.citations
+
+
+@pytest.mark.skipif(not CHUNKS.exists(), reason="run python -m copilot.ingest")
+def test_hiring_classification_context_is_narrow_and_complete():
+    from copilot.answer import _hiring_sources
+    from copilot.index import build_index
+    index = build_index("bm25_div")
+    for lang, q in [("en", "Is ranking job applicants high risk?"), ("fr", "Une IA de tri des CV est-elle à haut risque ?")]:
+        model = FakeLLM(lambda _: "{}")
+        res = answer_question(q, lang=lang, index=index, llm=model, reviewer=model)
+        assert len(model.calls) == 1 and not res.usage.get("guide")
+        assert {s["ref"] for s in res.sources} == {
+            "AI Act Annex III", "AI Act Art. 6(2)", "AI Act Art. 6(3)", "AI Act Art. 6(4)", "AI Act Art. 113"}
+        assert all(index.by_id[s["chunk_id"]]["lang"] == lang for s in res.sources)
+        missing = {k: c for k, c in index.by_id.items() if c["ref"] != "AI Act Art. 6(3)"}
+        assert not _hiring_sources(q, lang, missing)
+    for q in ["Are high-risk recruitment tools also subject to GDPR?", "What duties apply to high-risk applicant ranking?",
+              "Quel employeur peut utiliser un outil de recrutement à haut risque ?", "Is biometric recruitment high-risk?"]:
+        assert not _hiring_sources(q, "fr" if q.startswith("Quel") else "en", index.by_id)
 
 
 def test_no_paid_rewording_of_a_reviewed_refusal(monkeypatch):
@@ -302,6 +349,10 @@ def test_bilingual_drafts_require_sources_and_review():
         assert res.usage["guide"] and len(res.citations) in (2, 3, 4, 5, 6, 8)
         if guides.topic(q) == "death":
             assert "10 " in res.answer and "15 " not in res.answer
+            assert "N’attendez pas" not in res.answer and "Do not wait" not in res.answer
+            assert "2017/745" in res.answer and "2017/746" in res.answer
+            assert all(x in res.answer for x in (("soupçonne", "connaissance", "droits fondamentaux") if lang == "fr"
+                                                  else ("suspects", "aware", "fundamental rights")))
         source = res.sources[0]["chunk_id"]
         assert guides.draft(q, lang, index.by_id | {source: index.by_id[source] | {"text": "amended"}}) is None
     for q in ("What if our processor contract is verbal?", "What is the deadline for death?",

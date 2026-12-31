@@ -139,6 +139,14 @@ def issue(question: str, answer: str, refs: set[str]) -> str | None:
     return None
 
 
+def _line_labels(groups: object, lines: list[str], law: dict[str, str]) -> list[str]:
+    """Validate the entire mapping before using any of its labels, including on a proposed repair."""
+    if (not isinstance(groups, list) or not lines or len(groups) != len(lines)
+            or not all(isinstance(g, list) and g and all(isinstance(k, str) and k in law for k in g) for g in groups)):
+        return []
+    return list(dict.fromkeys(k for g in groups for k in g))
+
+
 def _review(res: AnswerResult, llm: LLM, law: dict[str, str], feedback: Feedback | None) -> str:
     lines = [line.strip() for line in res.answer.splitlines() if line.strip()]
     cited = sorted({c["label"] for c in res.citations})
@@ -167,21 +175,32 @@ def _review(res: AnswerResult, llm: LLM, law: dict[str, str], feedback: Feedback
                 # Even a malformed suggestion consumes the one correction attempt.
                 feedback.replacement = {}
                 proposed = data["replacement"]
-                if isinstance(proposed, dict):
+                if isinstance(proposed, dict) and isinstance(proposed.get("answer"), str):
                     ids = proposed.get("sources")
+                    if isinstance(ids, list) and ids and isinstance(ids[0], list):
+                        ids = _line_labels(ids, [s for s in proposed["answer"].splitlines() if s.strip()], law)
                     if (isinstance(ids, list) and ids and len(ids) <= len(law)
                             and all(isinstance(k, str) and k in law for k in ids)):
-                        feedback.replacement = {"answer": proposed.get("answer"), "sources": ids, "status": "answered"}
+                        feedback.replacement = {"answer": proposed["answer"], "sources": ids, "status": "answered"}
         return data["verdict"]
     groups = data.get("sources")
-    if (data.get("verdict") != "supported" or not isinstance(groups, list) or len(groups) != len(lines)
-            or not all(isinstance(g, list) and g and all(isinstance(label, str) and label in cited for label in g) for g in groups)):
+    ids = _line_labels(groups, lines, law)
+    if (data.get("verdict") != "supported" or not ids or not isinstance(groups, list)
+            or data.get("coverage", "partial") not in ("complete", "partial", "conditional")):
         return "unavailable"
+    if not set(ids) <= set(cited):
+        # A neighbour in the review context was never quoted. Re-check the revised evidence from scratch.
+        if feedback is not None:
+            feedback.replacement = {"answer": res.answer, "sources": ids, "status": "answered"}
+        return "incomplete"
     res.line_sources = groups
-    if data.get("coverage", "partial") not in ("complete", "partial", "conditional"):
-        return "unavailable"
     res.coverage = data.get("coverage", "partial") if res.status == "verified" else "partial"
     return "supported"
+
+
+def hiring_classification(q: str) -> bool:
+    return bool(re.search(r"candidat|applicant|recruit|recrut|\bcvs?\b|resumes?\b", q)
+                and re.search(r"high.risk|haut risque", q))
 
 
 def fallback_passages(question: str, chunks: list[dict]) -> list[dict]:
@@ -190,7 +209,7 @@ def fallback_passages(question: str, chunks: list[dict]) -> list[dict]:
     targets: list[str] = []
     if re.search(_DEATH, q) and re.search(r"incident", q):
         targets = ["AI Act Art. 73(4)", "AI Act Art. 73(1)", "AI Act Art. 73(5)", "AI Act Art. 73(9)", "AI Act Art. 73(10)"]
-    elif re.search(r"candidat|applicant|recruit|recrut", q) and re.search(r"high.risk|haut risque", q):
+    elif hiring_classification(q):
         targets = ["AI Act Annex III", "AI Act Art. 6(2)", "AI Act Art. 6(3)", "AI Act Art. 6(4)"]
     elif re.search(r"withdraw|retir|revoqu", q) and "consent" in q:
         targets = ["GDPR Art. 7(3)"]
@@ -227,6 +246,12 @@ def screen(res: AnswerResult, by_id: dict, reviewer: LLM | None, feedback: Feedb
             if start := dates.applies_from(c):
                 law[k] += f" (applies from {start})"
         problem = _review(res, reviewer, law, feedback)
+        if problem == "supported":
+            # A line about a duty may also need its start date, stated separately in the schedule.
+            quoted = {c["label"]: chunks[c["label"]] for c in res.citations}
+            lines = [line for line in res.answer.splitlines() if line.strip()]
+            for line, group in zip(lines, res.line_sources, strict=True):
+                group.extend(dates.schedule_sources(line, group, quoted, res.lang) or [])
     res.claim_check = problem
     if not problem or problem == "supported":
         return

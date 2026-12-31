@@ -14,6 +14,7 @@ import re
 from dataclasses import dataclass
 
 from copilot.retrieval import fold
+from copilot.verify import normalize
 
 AMENDED_BY = {"en": "Regulation (EU) 2026/1744", "fr": "règlement (UE) 2026/1744"}
 
@@ -236,6 +237,26 @@ def find_dates(text: str) -> list[dt.date]:
         except ValueError:
             continue
     return out
+
+
+def schedule_sources(text: str, selected: list[str], chunks: dict[str, dict], lang: str) -> list[str] | None:
+    """Match the specific Article 113 clauses, not just dates. None means a required clause is missing."""
+    stated = set(find_dates(text))
+    if not stated:
+        return []
+    applicable = {day for k in selected for day in find_dates(applies_from(chunks[k]) or "")
+                  if day != D(2026, 7, 27) or re.match(r"AI Act Art\. (?:10[2-9]|110)\b", chunks[k]["ref"])}
+    labels = []
+    for m in MILESTONES:
+        if m.article_ref != "AI Act Art. 113" or m.date not in stated & applicable:
+            continue
+        label = next((k for k, c in chunks.items() if c.get("article_ref") == m.article_ref
+                      and normalize(m.quote[lang]) in normalize(c["text"])), None)
+        if label is None:
+            return None
+        if label not in selected and label not in labels:
+            labels.append(label)
+    return labels
 
 
 def topics_of(sentence: str) -> set[str]:
