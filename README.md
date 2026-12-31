@@ -5,46 +5,144 @@
 ![Azure Container Apps](https://img.shields.io/badge/deployed%20on-Azure%20Container%20Apps-0078D4)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 
-## The problem
-
-> Under GDPR, can a controller take three months to respond to a complicated access request?
-
-A team that hears “yes” could miss its first deadline. [GDPR Article 12(3)](https://eur-lex.europa.eu/legal-content/EN/TXT/?uri=CELEX:32016R0679#012.003)
-requires the controller to report what action it has taken without undue delay and within one
-month of receipt. It can extend that period by up to two months where necessary, taking account
-of the complexity and number of requests. It must still tell the person about the extension and
-explain why within the first month.
-
-Compliance Copilot helps teams check questions like this against the GDPR and the EU AI Act
-in English or French. You can trace each reviewed answer line to the official text and read
-the surrounding article. That matters when a missing condition changes what you have to do.
+EU Compliance Copilot is a web app that answers questions about the GDPR and the EU AI Act
+in English and French. Select a citation to see the passage it refers to in the official text.
 
 [Try the live demo](https://copilot-api.ashyisland-fb3eded8.italynorth.azurecontainerapps.io/) ·
-[Read the recorded answer](results/evals/scorecard.jsonl#L49) ·
-[Run locally](#getting-started)
+[Follow an answer through RAG](#rag-walkthrough) ·
+[Run locally](#getting-started) ·
+[Explore the API](#api)
 
-The demo provides general information, not legal advice. It identifies itself as an AI system.
-After an idle period, the first request can take about 35 seconds while Azure starts the container.
+The screenshots preview the redesigned interface. The live demo still uses the earlier layout.
+
+![EU Compliance Copilot home page in dark mode, with a question box and four example questions about EU law.](docs/screenshots/home-dark.png)
+
+[View the home page in light mode](docs/screenshots/home-light.png)
 
 ## Features
 
-- **Ask in either language.** Edit an example or ask your own question. Follow-ups use the conversation
-  for context. Only passages from the two regulations can serve as evidence.
-- **Check an answer line by line.** Open a citation to see the quoted words highlighted in the full
-  provision, follow the EUR-Lex link or inspect the other passages the assistant read.
-- **Check which law applies.** Responses identify the source version. For recognised AI Act topics,
-  the API checks stated application dates and flags conflicts with the legal timetable.
-- **See what the evidence supports.** The API distinguishes complete, partial and conditional answers.
-  If a draft fails review, it can try one correction. When it cannot support the conclusion, it
-  withholds the draft and shows relevant official extracts when available.
+- **Short answers (preview).** Read the main point first, then expand the explanation, timeline,
+  checklist or comparison. The preview keeps the full answer visible if the short version
+  fails a check for missing conditions or exceptions.
+- **Official sources.** Read the law alongside the answer or open it on EUR-Lex. The app shows
+  which version it used and flags conflicting dates for the AI Act provisions it recognises.
+- **Follow-up questions.** Edit a suggested question or write your own. The app uses the conversation
+  for context and looks up the law again for each reply.
+- **Gaps in the evidence.** The app tells you when it can answer only part of a question or needs
+  more information. If it can't verify a conclusion, it shows the relevant passages when available.
 
-On the [live bilingual scorecard](#results), **18 of 20 answers passed (90/100)**. These questions
-informed development. The [published responses](results/evals/scorecard.jsonl) include the misses.
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/short-answer-dark.png">
+  <img src="docs/screenshots/short-answer-light.png" alt="Short answer about objecting to direct marketing, with two citations to GDPR Article 21 and controls for more details and official sources.">
+</picture>
+
+<details>
+<summary>See the same answer with “More details” open</summary>
+
+![Expanded answer explaining when you can object to direct marketing and how the company must tell you about that right.](docs/screenshots/expanded-answer.png)
+
+[Read the recorded response and its citations](results/evals/scorecard.jsonl#L51)
+
+</details>
+
+<details>
+<summary>See a French answer alongside the text of GDPR Article 7(3)</summary>
+
+![French answer about withdrawing consent, with the explanation expanded and the supporting paragraph highlighted in the article.](docs/screenshots/citation-fr.png)
+
+[View the mobile layout](docs/screenshots/mobile-fr.png) · [Read the recorded response](results/evals/scorecard.jsonl#L44)
+
+</details>
+
+The demo uses AI to provide general information, not legal advice. If the app has been idle,
+Azure can take about 35 seconds to start it again.
+
+## RAG walkthrough
+
+> Under GDPR can a company keep profiling me for direct marketing after I object?
+
+The screenshot above shows a [recorded v15 answer](results/evals/scorecard.jsonl#L51) in
+the redesigned interface. Follow the retrieval-augmented generation (RAG) process from the
+[21 passages in the API response](docs/rag-sources.json) to the two citations in the first sentence.
+
+<details>
+<summary>1. Which passages did the search find?</summary>
+
+[BM25 and vector search](copilot/retrieval.py#L217) rank passages by wording and meaning.
+The app combines the two rankings using reciprocal rank fusion. Each search contributes
+`1 / (60 + rank)` for each passage it returns. A higher score means a better search match.
+It doesn't tell you whether the passage supports a particular claim.
+
+The [article picker](copilot/locate.py#L16) can choose up to four provisions by title.
+The app then [adds surrounding paragraphs](https://github.com/Deimos2002/eu-compliance-copilot/blob/a4af88dfe649152ffa32623f1911f34f7398d359/copilot/answer.py#L540-L567) so the model can read
+conditions and exceptions in context. This question reached the model with **21 passages**.
+
+| Label | Passage | Search score | How the answer used it |
+|---|---|---:|---|
+| `S2` | GDPR Article 21(2) | 0.03252 | Right to object, including related profiling |
+| `S3` | GDPR Article 21(3) | 0.03175 | What must stop after an objection |
+| `S4` | GDPR Article 21(4) | 0.00000 | When and how to tell people about the right |
+| `S5` | GDPR Article 21(5) | 0.00000 | How people can object by automated means |
+| `S15` | GDPR Recital 70 | 0.03252 | Background only. The answer didn't cite it. |
+
+The app assigns a score of zero to paragraphs it adds for context. Two of those paragraphs,
+`S4` and `S5`, supplied evidence for the answer. `S15` tied for the highest score, but the
+binding rules were in the article itself.
+
+[All 21 recorded passage IDs and scores](docs/rag-sources.json)
+
+</details>
+
+<details>
+<summary>2. Where are the prompt templates?</summary>
+
+The run didn't save the raw messages. These links open the source code at the exact
+commit that produced the answer.
+
+| Step | What the prompt asks the model to do |
+|---|---|
+| [Select articles](https://github.com/Deimos2002/eu-compliance-copilot/blob/a4af88dfe649152ffa32623f1911f34f7398d359/copilot/locate.py#L16-L22) | Choose provisions by title, including those that set conditions or exceptions. |
+| [Write the answer](https://github.com/Deimos2002/eu-compliance-copilot/blob/a4af88dfe649152ffa32623f1911f34f7398d359/copilot/answer.py#L106-L120) | Use only the numbered passages and return the labels that support the answer. |
+| [Review each line](https://github.com/Deimos2002/eu-compliance-copilot/blob/a4af88dfe649152ffa32623f1911f34f7398d359/copilot/claims.py#L18-L40) | Check the claims against the law, identify missing qualifications and match each line to its sources. |
+
+The [v15 message builder](https://github.com/Deimos2002/eu-compliance-copilot/blob/a4af88dfe649152ffa32623f1911f34f7398d359/copilot/answer.py#L752-L792)
+combines the instructions, numbered passages and question. The server uses the labels the
+model returns to look up the exact wording of each quotation.
+
+</details>
+
+<details>
+<summary>3. Why does the first sentence have two citations?</summary>
+
+> If you object, the controller must stop processing your personal data for direct marketing, including profiling related to that marketing.
+
+Paragraph 2 of [GDPR Article 21](https://eur-lex.europa.eu/legal-content/EN/TXT/?uri=CELEX:32016R0679#art_21)
+extends the right to object to profiling related to direct marketing. Paragraph 3 says
+what the controller must stop doing. The first sentence needs both paragraphs.
+
+The reviewer checks every line against the cited passages and the surrounding law.
+Here's how the five lines of the [expanded answer](docs/screenshots/expanded-answer.png)
+map to the numbered buttons in the preview.
+
+| Answer line | Source labels | Citation buttons |
+|---|---|---|
+| 1. What must stop, including profiling | `S2`, `S3` | 1, 2 |
+| 2. When you can object | `S2` | 1 |
+| 3. What happens after you object | `S3` | 2 |
+| 4. How the company must tell you about the right | `S4` | 3 |
+| 5. Automated ways to object | `S5` | 4 |
+
+The [recorded answer and four quotations](results/evals/scorecard.jsonl#L51) include the
+API's verdict: `status: verified`, `claim_check: supported` and `coverage: complete`.
+The app returned the answer without a correction.
+
+</details>
 
 ## Architecture
 
-The weekly job builds a searchable copy of the law. The API loads it at startup. The diagram
-follows an in-scope question through the two paths that produce a draft. Both use the same checks.
+Each week, a background job updates the searchable text of both regulations. The API loads it at
+startup. Some common questions have a prepared draft. For everything else in scope, the model
+writes a draft from the passages it finds. Both go through the same checks.
 
 ```mermaid
 flowchart TD
@@ -66,29 +164,30 @@ flowchart TD
     Review -->|Unresolved| Extracts["Withhold draft and show available extracts"]
 ```
 
-### How a question reaches an answer
+### How the app checks an answer
 
-1. [Ingestion](copilot/ingest/) splits the official XHTML into articles, paragraphs, recitals and
-   annexes. The [refresh job](copilot/refresh.py) looks up the latest consolidated AI Act and
-   re-embeds changed passages. The measured corpus held **2,939 English and French passages**.
-   The [health endpoint](https://copilot-api.ashyisland-fb3eded8.italynorth.azurecontainerapps.io/api/health)
-   reports the versions currently loaded.
-2. [FastAPI](copilot/api.py) enforces the request limits. The pipeline [redacts recognised personal
-   data](copilot/pii.py), [checks scope](copilot/guard.py) and rewrites follow-ups as standalone
-   questions. Requests outside the two regulations can end here.
-3. For narrow, recurring questions without prior turns, [prepared drafts](copilot/guides.py) require
-   a matching fingerprint of the source text. If the law changes, the old draft no longer qualifies.
-   The general path combines [keyword and vector search](copilot/retrieval.py) using reciprocal rank
-   fusion. The [article picker](copilot/locate.py) can select up to four articles to read in full.
-   [Context expansion](copilot/answer.py) adds relevant cross-references, such as the erasure
-   provision for a question about data portability.
-4. The answer model selects passage IDs. The server resolves them against the retrieved sources,
-   [verifies quotations](copilot/verify.py) and [checks AI Act dates](copilot/dates.py).
-   [Claim review](copilot/claims.py) checks for known omissions and asks the configured answer
-   model in a separate call to assess the wording and associate each line with evidence.
-5. A corrected answer goes through the checks again. The [web client](copilot/static/index.html)
-   displays citations, warnings or extracts. The [model client](copilot/llm.py) tracks usage and
-   can reuse exact cached responses when the paid budget runs out.
+The [parser](copilot/ingest/) splits the official XHTML into articles, paragraphs, recitals and
+annexes. The index used for the published results contained **2,939 English and French passages**.
+The [refresh job](copilot/refresh.py) checks for the latest consolidated AI Act and updates the
+embeddings for changed passages. The [health endpoint](https://copilot-api.ashyisland-fb3eded8.italynorth.azurecontainerapps.io/api/health)
+lists the versions the API has loaded.
+
+1. [FastAPI](copilot/api.py) enforces request limits. The app [redacts personal data it recognises](copilot/pii.py),
+   [checks whether the question is in scope](copilot/guard.py) and rewrites follow-ups so they make
+   sense on their own.
+2. The app can use a [prepared draft](copilot/guides.py) for a common opening question only if the
+   source text still matches its stored fingerprint. Otherwise, it combines [keyword and vector
+   search](copilot/retrieval.py) using reciprocal rank fusion. The [article picker](copilot/locate.py)
+   selects up to four articles to read in full. The app also [follows cross-references](copilot/answer.py).
+   For example, a question about data portability can bring in the right to erasure.
+3. For a generated answer, the model selects passage IDs and the server copies the official text.
+   The server [checks the quotations](copilot/verify.py) and [AI Act dates](copilot/dates.py).
+   A [separate review](copilot/claims.py) checks for known omissions and asks the same model to
+   match each line to its sources.
+4. If the review finds an error, the app can try one correction and check the revised answer again.
+   The [web client](copilot/static/index.html) shows the answer or the available evidence.
+   The [model client](copilot/llm.py) tracks usage and can reuse an exact cached response after
+   the daily budget runs out.
 
 ## Design choices
 
@@ -98,7 +197,7 @@ flowchart TD
 | Search paragraphs, then read whole articles | Exceptions often appear several paragraphs after the rule. In a [25-question comparison](eval/benchmarks/README.md#whole-article-context-pipeline-v4-before-and-after-on-the-same-day), correct answers rose from 18 to 22 with whole articles, then to 23 with a larger output budget. | Average usage rose from 2,570 to 4,010 tokens per question across those changes. |
 | Resolve source IDs locally | The server can copy the official wording exactly. In an [offline comparison](results/evals/prompt-profile.md), the picker and first generation prompts used 17.98% fewer tokens across 189 cases with matching sources. | This measures prompt size only. The model can still select the wrong passage. |
 | Check the interpretation separately | In [three earlier failures](eval/benchmarks/claim-failures.jsonl), all 27 quotations were authentic. The answers still missed conditions or misstated deadlines. | Review adds latency and can repeat a generation error. The final scorecard shows one such miss. |
-| Limit correction to one attempt | A fixed limit bounds the work per request. [Three of four corrections](results/evals/scorecard.md#scoring-decisions) passed in the last run. | The fourth answer was withheld. The run did not compare different retry limits. |
+| Limit correction to one attempt | Each retry takes time and uses more tokens. [Three of four corrections](results/evals/scorecard.md#scoring-decisions) passed in the last run. | The app withheld the fourth answer. The run did not compare different retry limits. |
 | Keep the optional plain-language rewrite off | In a [paired test](eval/benchmarks/README.md#plain-language-rewrite-opt-in-copilot_plain_language1-measured-not-enabled), the rewrite preserved the quotations but introduced an incorrect explanation. | Some answers retain the regulation's terminology. |
 | Use one replica and an in-memory index | The corpus fits in memory. [Azure Container Apps](docs/03-deployment.md) scales to zero when idle, and the refresh job shares the data volume with the API. | Cold starts delay the first request. Scaling out would require coordinating rate limits and budget accounting. |
 
@@ -106,10 +205,11 @@ flowchart TD
 
 ### Live Azure scorecard, 31 December 2026
 
-Each release received the same ten English and ten French questions. The [criteria published
-before the first run](https://github.com/Deimos2002/eu-compliance-copilot/blob/be162be/results/evals/scorecard.md)
-award five points per pass. Only the first response counts, including any correction within
-that request. The score includes an AI assessment of the wording against the cited law.
+Version 15 passed **18 of 20 questions (90/100)**, nine in each language. Each release answered the
+same ten English and ten French questions. The [scoring rules](https://github.com/Deimos2002/eu-compliance-copilot/blob/be162be/results/evals/scorecard.md)
+were public before the first run. Each pass earned five points. Only the first response counted,
+including any correction the app made during that request. An AI model also assessed the wording
+against the cited law.
 
 | Release | API marked complete | Passed the rubric | Score | Median | p95 | Total tokens |
 |---|---:|---:|---:|---:|---:|---:|
@@ -117,9 +217,8 @@ that request. The score includes an AI assessment of the wording against the cit
 | [v14](https://github.com/Deimos2002/eu-compliance-copilot/commit/20d1b8a) | 17/20 | 16/20 | 80/100 | 8.385 s | 21.24 s | 154,915 |
 | [v15](https://github.com/Deimos2002/eu-compliance-copilot/commit/a4af88d) | 19/20 | 18/20 | **90/100** | 7.55 s | 16.91 s | 107,639 |
 
-The final run passed **9/10 in each language**. Seven of eight answers that started from prepared
-drafts passed, as did eleven of twelve generated answers. All 62 displayed quotations matched the
-retrieved law. All 88 answer lines referenced existing citation labels.
+On v15, seven of eight prepared drafts and eleven of twelve generated answers passed. All 62
+quotations matched the retrieved law. Each of the 88 answer lines pointed to an existing citation.
 
 Two answers scored zero:
 
@@ -132,9 +231,8 @@ At illustrative rates of $0.25 per million input tokens and $2 per million outpu
 the final run cost an estimated **$0.0601 for 20 requests**. This excludes hosting and
 embeddings. The median met the eight-second target. The p95 exceeded the 15-second target.
 
-These are regression results on known questions. Each release ran once. Some questions share a
-topic, and the fixes drew on previous responses. Accuracy on unfamiliar questions remains unmeasured
-for v15.
+Each release ran once. Some questions cover the same topic, and earlier answers informed the fixes.
+The score measures performance on those familiar questions. Accuracy on new questions remains unknown.
 
 [Scoring decisions and costs](results/evals/scorecard.md) ·
 [All 60 responses and citations](results/evals/scorecard.jsonl) ·
@@ -144,10 +242,10 @@ for v15.
 ### Earlier test set
 
 The [v7 and v8 comparison](eval/benchmarks/README.md#article-picker-and-stricter-rules-pipeline-v8)
-used a separate 129-question test set. The model grader rated 86 answers correct on v7 and 98 on
-v8. Of the paired answers, 27 improved to correct and 15 lost that rating (sign test p = 0.09).
-The answer and grading calls used the same model. The different questions and scoring rules
-prevent a direct comparison with the live scorecard.
+used a separate set of 129 questions. The same model wrote and graded the answers. It marked
+86 answers correct on v7 and 98 on v8. Of the 129 answers, 27 went from incorrect to correct
+and 15 went the other way (sign test p = 0.09). The questions and scoring rules differ from
+the live scorecard, so the scores aren't directly comparable.
 
 ## Tech stack
 
@@ -162,8 +260,8 @@ prevent a direct comparison with the live scorecard.
 
 ## Getting started
 
-Install Python 3.11 or later. You can ingest the law and run the retrieval checks without a
-model key. The initial download needs internet access.
+You'll need Python 3.11 or later and an internet connection to download the regulations.
+You can build the search index and run the retrieval checks without an API key.
 
 ```bash
 git clone https://github.com/Deimos2002/eu-compliance-copilot.git
@@ -178,12 +276,16 @@ python -m copilot.evals.gate
 In Windows PowerShell, replace `source .venv/bin/activate` with `.\.venv\Scripts\Activate.ps1`
 and set `$env:PYTHONUTF8 = "1"` before ingestion.
 
-For generated answers, copy [`.env.example`](.env.example) to `.env`. Set `AZURE_OPENAI_ENDPOINT`,
-`AZURE_OPENAI_API_KEY` and the deployment name in `LLM_MODEL`. For OpenAI directly, set
-`LLM_PROVIDER=openai` and `OPENAI_API_KEY`. Model and embedding calls may incur charges.
+To generate answers, copy [`.env.example`](.env.example) to `.env` and configure a provider:
 
-For hybrid search, configure `EMBED_MODEL` and run `python -m copilot.ingest.embed` once.
-Skip this step to use BM25 alone. Start the server with:
+- **Azure OpenAI:** Set `AZURE_OPENAI_ENDPOINT` and `AZURE_OPENAI_API_KEY`. Use your deployment
+  name for `LLM_MODEL`.
+- **OpenAI:** Set `LLM_PROVIDER=openai` and `OPENAI_API_KEY`.
+
+For hybrid search, set `EMBED_MODEL` and run `python -m copilot.ingest.embed` once. Skip this
+step to use BM25 alone. Providers may charge for generation and embeddings.
+
+Start the server:
 
 ```bash
 python -m uvicorn copilot.api:app --reload
@@ -211,9 +313,11 @@ curl -s -X POST http://127.0.0.1:8000/api/ask \
 
 ### Reading a response
 
-In the recorded example, the fifth line maps to `S3`. The server resolved `S3` to
+The fifth line of the [recorded answer](results/evals/scorecard.jsonl#L49) explains when the
+controller must give notice of an extension. Its source label, `S3`, points to
+[GDPR Article 12(3)](https://eur-lex.europa.eu/legal-content/EN/TXT/?uri=CELEX:32016R0679#012.003).
+You can fetch the full article using the passage ID
 [`gdpr.en.art12.3`](https://copilot-api.ashyisland-fb3eded8.italynorth.azurecontainerapps.io/api/provision/gdpr.en.art12.3).
-Here are the relevant fields from the [full record](results/evals/scorecard.jsonl#L49):
 
 ```json
 {
@@ -229,6 +333,8 @@ Here are the relevant fields from the [full record](results/evals/scorecard.json
 - `claim_check` records the review verdict. `coverage` can be `complete`, `partial` or `conditional`.
   Each entry in `line_sources` refers to a non-empty answer line in order. Match its labels to
   `citations` to inspect the official wording. `sources` lists the retrieved passages.
+- `answer` contains the full text. The short answer and expanded view in the screenshots
+  show different parts of the same recorded response.
 - `law` identifies the regulation versions. `date_issues` reports conflicting AI Act dates.
   `grounding_issue` can flag missing support for a named regulation, reliance on recitals alone or
   an uncited provision. `extracts` can supply evidence when the answer is withheld.
@@ -264,16 +370,18 @@ Azure. [Model clients](copilot/llm.py) support `azure`, `openai`, `groq`, `gemin
 
 </details>
 
-The public demo allows five questions per minute and 50 per rolling 24 hours per client.
-HTTP 429 includes `Retry-After`. All visitors share a 300,000-token daily threshold for Azure
-model calls. It resets at midnight UTC. In-flight calls can take the total over the threshold.
-Exact cache hits can still work after that point. The cache disappears when the replica stops.
+Each client can ask five questions per minute and 50 in any 24-hour period. If you hit either
+limit, the demo returns HTTP 429 with a `Retry-After` header.
+
+All visitors share a daily allowance of 300,000 tokens for Azure model calls. It resets at
+midnight UTC. Calls already in progress can push usage over that threshold. The app can still
+serve exact matches from its cache until the replica stops.
 
 ## Deployment
 
-[GitHub Actions](.github/workflows/ci.yml) builds and pushes a Docker image tagged with the commit
-SHA and `latest` after the checks on `main` pass. Deploy the tested SHA to make the running
-version traceable. Publishing an image and updating Azure are separate steps.
+Once the checks on `main` pass, [GitHub Actions](.github/workflows/ci.yml) publishes a Docker
+image with two tags: the commit SHA and `latest`. Azure keeps running the existing version
+until you deploy an update. Use the SHA to identify exactly which commit is running.
 
 ```bash
 # In Bash, set RELEASE_SHA to the full tested Git commit for an existing deployment.
@@ -288,10 +396,10 @@ for behaviour under concurrent requests. Provisioning Azure resources can incur 
 
 ## Evaluation
 
-The [live scorecard](results/evals/scorecard.md) includes the four batches and grading rules.
-Running them sends requests to the public API and consumes its shared allowance.
-For an offline audit, inspect the [saved JSON lines](results/evals/scorecard.jsonl). Filter by
-`release` and `id`, then compare the answer and each cited passage with the rule for that question.
+To check a result offline, filter the [saved responses](results/evals/scorecard.jsonl) by
+`release` and `id`. Compare the answer and its citations with the grading rule for that question
+in the [live scorecard](results/evals/scorecard.md). Running the four batches again sends
+requests to the public API and uses its shared allowance.
 
 The separate retrieval evaluation uses 48 draft questions and 146 expert-validated GDPR questions
 from [ClaimRAG-LAW](eval/DATA_CARD.md). The CI check scores questions with a reference article.
@@ -328,11 +436,11 @@ live usage. Langfuse publishing uses saved evaluations and does not send live us
 
 ## Security and privacy
 
-- The web client stores conversations in the browser tab's session storage. The API redacts
-  recognised identifiers before retrieval, model calls and caching. Redaction can miss personal
-  data. Avoid entering sensitive information.
-- Request logs contain operational metadata such as language, latency, status and token counts.
-  The application omits question and answer text from these logs.
+- Avoid entering sensitive information. The API removes identifiers it recognises before it
+  searches the law, calls a model or caches a response. It can miss personal data.
+- The browser keeps conversations in the tab's session storage. The app logs the request
+  language, response time, status and token counts. It leaves questions and answers out of
+  those logs.
 - The [rate limiter](copilot/ratelimit.py) uses a salted hash of the client's IP address in memory.
   The shared token counter persists on Azure Files.
 - Keep credentials in the ignored `.env` file or Container Apps secrets. CI scans Git history with
@@ -367,13 +475,12 @@ and review failures. The tests use simulated model responses for repeatability.
 
 ## Limitations and roadmap
 
-The corpus covers the GDPR and the EU AI Act. National law, enforcement decisions and regulatory
-guidance fall outside its scope. The date checker recognises specific topics by keyword and can
-miss an omitted date. Changes to the legal timetable require an update to `copilot/dates.py`.
+The app searches only the GDPR and the EU AI Act. It doesn't cover national law, enforcement
+decisions or guidance from regulators. The date checker uses keywords and can miss a date that
+the answer leaves out. Changes to the legal timetable require an update to `copilot/dates.py`.
 
-The next evaluation priorities are to test unfamiliar questions, repeat runs to measure variation
-and check whether long lists preserve every material exception. The two remaining scorecard
-failures concern unnecessary legal claims and a withheld answer about human oversight.
+Future evaluations will use unfamiliar questions, repeat runs to measure how much answers vary
+and check whether long lists leave out important exceptions.
 
 ## Contributing
 

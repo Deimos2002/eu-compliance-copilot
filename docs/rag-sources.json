@@ -1,0 +1,28 @@
+{
+  "release": "a4af88d",
+  "id": "marketing",
+  "question": "Under GDPR can a company keep profiling me for direct marketing after I object?",
+  "sources": [
+    {"label": "S1", "chunk_id": "gdpr.en.art21.1", "score": 0.0},
+    {"label": "S2", "chunk_id": "gdpr.en.art21.2", "score": 0.03252},
+    {"label": "S3", "chunk_id": "gdpr.en.art21.3", "score": 0.03175},
+    {"label": "S4", "chunk_id": "gdpr.en.art21.4", "score": 0.0},
+    {"label": "S5", "chunk_id": "gdpr.en.art21.5", "score": 0.0},
+    {"label": "S6", "chunk_id": "gdpr.en.art21.6", "score": 0.0},
+    {"label": "S7", "chunk_id": "gdpr.en.art22.1", "score": 0.0},
+    {"label": "S8", "chunk_id": "gdpr.en.art22.2", "score": 0.0},
+    {"label": "S9", "chunk_id": "gdpr.en.art22.3", "score": 0.0},
+    {"label": "S10", "chunk_id": "gdpr.en.art22.4", "score": 0.0},
+    {"label": "S11", "chunk_id": "gdpr.en.art6.1", "score": 0.0},
+    {"label": "S12", "chunk_id": "gdpr.en.art6.2", "score": 0.0},
+    {"label": "S13", "chunk_id": "gdpr.en.art6.3", "score": 0.0},
+    {"label": "S14", "chunk_id": "gdpr.en.art6.4", "score": 0.0},
+    {"label": "S15", "chunk_id": "gdpr.en.rct70", "score": 0.03252},
+    {"label": "S16", "chunk_id": "aiact.en.art23.1", "score": 0.0},
+    {"label": "S17", "chunk_id": "aiact.en.art23.5", "score": 0.01538},
+    {"label": "S18", "chunk_id": "aiact.en.art18.1", "score": 0.01471},
+    {"label": "S19", "chunk_id": "gdpr.en.art52.1", "score": 0.0},
+    {"label": "S20", "chunk_id": "gdpr.en.art52.2", "score": 0.01429},
+    {"label": "S21", "chunk_id": "aiact.en.art113", "score": 0.0}
+  ]
+}
