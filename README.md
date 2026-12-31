@@ -402,7 +402,9 @@ the draft (`unverified`) and shows available official passages. `coverage` disti
 `partial` and `conditional` responses. `usage.review` and `usage.repair` record model costs in tokens;
 `usage.repair.review` covers the final check. When `usage.repair.from_review` is true the suggestion's
 tokens are already in `usage.review`. `usage.helpers` lists successful helper calls. The evaluation
-reports uncached input and output separately. See the [deployed comparison](results/evals/completion.md)
+reports uncached input and output separately. On the [20-question bilingual scorecard](results/evals/scorecard.md),
+18 answers passed the published criteria, including 7 of 8 prepared drafts and 11 of 12 generated
+answers. These questions informed development. See the [earlier comparison](results/evals/completion.md)
 for the results on recurring questions and the remaining gaps on fresh ones.
 
 The [regression cases](eval/benchmarks/claim-failures.jsonl) are three answers from the public demo on
@@ -618,7 +620,7 @@ tests/             test suite
   picked articles whole (up to four). An article the picker misses is still seen in part, and a complete article
   in context does not guarantee a complete answer: a dropped condition or exception is the most common fault left.
 - About one answer in four still misses something the question needs (31 of 129 test questions).
-- Capacity depends on the retrieved text, review, corrections and cache hits. The [live sample](results/evals/completion.md) predates helper accounting.
+- Capacity depends on retrieved text, review, corrections and cache hits. The [bilingual scorecard](results/evals/scorecard.md#timing-and-usage) includes successful helper calls.
 - Each benchmark is a single run per version, graded by a model.
 - Quotation checks establish that the text is genuine. The separate claim review can still miss a condition
   or misread the provision.

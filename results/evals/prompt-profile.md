@@ -26,6 +26,10 @@ used 215,158 tokens for draft and 469,470 for ClaimRAG. The total of 684,628 is 
 and 17.57% below `b8932ff`. The new applicant screening and fatal-incident drafts did not remove
 any further rows from this comparison.
 
+The `a4af88d` run used 216,881 and 473,290 tokens on the same row counts. Version 14 added
+linked GDPR passages, changing the source digests to `fbda16fb3cc84b61` and `ca64976a3d528c82`.
+The original matched-source comparison above applies to v10.
+
 The mock model returns `{}`. It selects no additional articles and produces no answer to review.
 This measures prompt size only. Real article choices, review, correction, output, API overhead, latency,
 legal quality and production cost require separate measurements. See the [Azure results](completion.md).
