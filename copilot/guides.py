@@ -7,6 +7,9 @@ import re
 from copilot.retrieval import Hit, fold
 
 _RULES = {
+    "access_fees": ("GDPR Art. 12", (4, 5), "182ef2b672753ab79dc5", "0e65dc2e65cb96d22ca9"),
+    "child_consent": ("GDPR Art. 8", (1, 2, 3), "f6faf8a42e9f91e6bfa5", "42d2f85dde990ec41fc1"),
+    "oversight": ("AI Act Art. 14", (1, 2, 3), "c5a838c38e7044b2927a", "5de7cb7a95b2a0a96839"),
     "breach": ("GDPR Art. 33", (1, 2), "05e87757ae80b1c7233b", "a7f720040be1960bd3ba"),
     "interaction": ("AI Act Art. 50", (1, 5, 6), "6b25ca946f637d335cf6", "e96823289e1725ff0efb"),
     "effects": ("GDPR Art. 22", (1, 2, 3, 4), "e88758c71eb8252e33a0", "fa26460ebf3e343f2291"),
@@ -14,7 +17,39 @@ _RULES = {
     "incident": ("AI Act Art. 73", (1, 2, 3, 4, 5, 9, 10), "48597fa8e5159d658ff7", "5f42840bad4d07a31a1a"),
 }
 
+_RELATED = {
+    "access_fees": ("GDPR Art. 15(3)", "GDPR Art. 15(4)"),
+    "child_consent": ("GDPR Art. 6(1)",),
+}
+
 _DRAFTS = {
+    "access_fees": (
+        """Access is generally free. For additional copies of your personal data, the controller may charge a reasonable fee based on administrative costs.
+The right to a copy must respect other people's rights and freedoms.
+For a repeated request, the controller must show that it is manifestly unfounded or excessive to rely on that exception. Repetition can be a factor.
+In that case the controller may charge a reasonable fee taking administrative costs into account or refuse to act.
+If the controller takes no action, it must explain why and tell you about the right to complain to a supervisory authority and seek a judicial remedy, without delay and within one month of receiving the request.""",
+        """L’accès est en principe gratuit. Pour les copies supplémentaires de vos données, le responsable du traitement peut demander des frais raisonnables fondés sur les coûts administratifs.
+Le droit à une copie doit respecter les droits et libertés d’autrui.
+Pour invoquer l’exception en cas de demandes répétées, le responsable doit démontrer que la demande est manifestement infondée ou excessive. La répétition peut être un élément de cette appréciation.
+Dans ce cas, il peut demander des frais raisonnables tenant compte des coûts administratifs ou refuser de donner suite à la demande.
+S’il ne donne pas suite, il doit vous en expliquer les motifs et vous informer des possibilités de réclamation auprès d’une autorité de contrôle et de recours juridictionnel, sans tarder et au plus tard un mois après réception de la demande."""),
+    "child_consent": (
+        """When an information society service is offered directly to a child and processing relies on consent, the GDPR sets the age at 16. Member States may lower it by law, but no lower than 13.
+Below the applicable age, processing on this basis is lawful only if and to the extent that the holder of parental responsibility gives or authorises consent.
+The controller must make reasonable efforts to verify this, taking available technology into account.
+The rule leaves national contract law concerning children unaffected.""",
+        """Pour un service de la société de l’information offert directement à un enfant, lorsque le traitement repose sur le consentement, le RGPD fixe l’âge à 16 ans. Les États membres peuvent l’abaisser par la loi, sans descendre en dessous de 13 ans.
+En dessous de l’âge applicable, le traitement sur cette base n’est licite que si, et dans la mesure où, le titulaire de la responsabilité parentale donne ou autorise le consentement.
+Le responsable du traitement doit faire des efforts raisonnables pour le vérifier, compte tenu des moyens technologiques disponibles.
+Cette règle laisse intact le droit national des contrats concernant les enfants."""),
+    "oversight": (
+        """Human oversight of high-risk AI must aim to prevent or minimise risks to health, safety and fundamental rights.
+This covers both intended use and reasonably foreseeable misuse, especially where risks persist despite the other safeguards required by this section of the AI Act.
+The system must be designed for effective human oversight while in use. The measures must be proportionate to its risks, autonomy and context of use.""",
+        """Le contrôle humain d’un système d’IA à haut risque vise à prévenir ou à réduire au minimum les risques pour la santé, la sécurité et les droits fondamentaux.
+Il couvre l’utilisation conforme à sa destination et la mauvaise utilisation raisonnablement prévisible, notamment si les risques persistent malgré les autres exigences de cette section du règlement.
+Le système doit être conçu pour permettre un contrôle humain effectif pendant son utilisation. Les mesures doivent être proportionnées aux risques, au niveau d’autonomie et au contexte d’utilisation."""),
     "breach": (
         """The controller must notify the competent supervisory authority without undue delay and, where feasible, within 72 hours of becoming aware of the breach. This duty does not apply if the breach is unlikely to pose a risk to people’s rights and freedoms.
 If notification takes longer than 72 hours, explain the delay. A processor must notify the controller without undue delay after becoming aware of the breach.""",
@@ -130,6 +165,27 @@ def hiring_draft(question: str, lang: str, hits: list[Hit]) -> tuple[list[Hit], 
 
 def topic(question: str) -> str | None:
     q = fold(question)
+    if len(q) <= 155 and not re.search(
+            r";|\b(?:we|our|nous|notre|si|if|unless|sauf|but|mais|national law|droit national|deadline|delai|"
+            r"when|quand|why|pourquoi|appeal|recours)\b|art(?:icle)?\.? \d", q):
+        if re.search(r"\b(?:gdpr|rgpd)\b", q) and not re.search(r"ai act|reglement (?:sur l.ia|ia)", q) and q.count("?") <= 1:
+            if (re.search(r"child|enfant|mineur|minor", q) and "consent" in q and re.search(r"\bage\b", q)
+                    and re.search(r"online|en ligne|societe de l.information|information society", q)
+                    and not re.search(r"\b(?:in|en|au|aux|my|mon|ma|our|notre|pays|country)\b|parent|contract|contrat",
+                                      q.replace("en ligne", ""))):
+                return "child_consent"
+            if (re.search(r"fee|charge|factur|frais|pay(?:er)?\b", q)
+                    and re.search(r"additional cop|further cop|second cop|copie supplementaire|deuxieme copie|seconde copie|"
+                                  r"repeat\w* access request|demande d.acces repet", q)
+                    and not re.search(r"\d|€|payment|identit|identity|format|electronic|electronique|time limit", q)):
+                return "access_fees"
+        if (re.search(r"human oversight|controle humain", q) and re.search(r"high.risk|haut risque", q)
+                and re.search(r"what risks|which risks|quels risques|prevent|minimi|prevenir", q)
+                and not re.search(r"\d|who|assign|deployer|deployeur|mesures|measures|biomet|gdpr|rgpd|obligation|"
+                                  r"\b(?:how|comment|qui|responsable|authority|autorite)\b", q)
+                and (q.count("?") <= 1 or re.fullmatch(
+                    r"[^?]+\?\s*(?:does (?:this|that|it) (?:include|cover) misuse|et (?:la )?mauvaise utilisation)\s*\?", q))):
+            return "oversight"
     if re.search(r"serious incident|incident grave", q):
         # A death as the sole condition still asks about the general fatal-incident rule.
         q = re.sub(r"\b(?:if (?:someone|a person) (?:dies|died|has died)|si une personne (?:meurt|decede|est decedee))\s*\??$", "death", q)
@@ -171,6 +227,7 @@ def draft(question: str, lang: str, by_id: dict) -> tuple[list[Hit], dict] | Non
     ref, paragraphs, en, fr = _RULES[key]
     chunks = [c for c in by_id.values() if c["lang"] == lang and (
         (c.get("article_ref") == ref and c.get("paragraph") in paragraphs) or
+        c.get("ref") in _RELATED.get(key, ()) or
         (key == "incident" and c.get("article_ref") == "AI Act Art. 3" and "49)" in c["text"] and "infrastructure" in c["text"]))]
     if _fingerprint(chunks) != (fr if lang == "fr" else en):
         return None

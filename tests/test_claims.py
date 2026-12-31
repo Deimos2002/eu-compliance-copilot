@@ -428,6 +428,10 @@ def test_hiring_draft_includes_qualifications_and_evidence(lang, q):
 
 
 @pytest.mark.parametrize("question,ref,text,expected", [
+    ("Le RGPD autorise-t-il des frais ?", "GDPR Art. 12(2)",
+     "Il incombe au responsable du traitement de démontrer que la demande est manifestement infondée ou excessive.\n"
+     "Lorsque le responsable du traitement n'est pas en mesure d'identifier la personne concernée, il peut refuser "
+     "de donner suite à la demande.", "12(2)"),
     ("How soon must a provider report a serious incident involving a high-risk AI system if someone died?",
      "AI Act Art. 73(4)",
      "The provider must report immediately after it has established, or as soon as it suspects, a causal relationship "
@@ -558,6 +562,12 @@ def test_bilingual_drafts_require_sources_and_review():
     from copilot.index import build_index
     index = build_index("bm25_div")
     cases = [(r["question"], r["lang"]) for r in BASELINE] + [
+        ("Does GDPR set one age of consent for online services offered to children?", "en"),
+        ("Quel âge pour le consentement d’un enfant à un service en ligne selon le RGPD ?", "fr"),
+        ("Can the controller charge a fee for additional copies of my data under GDPR?", "en"),
+        ("Le RGPD autorise-t-il des frais pour une demande d’accès répétitive ?", "fr"),
+        ("Which risks must human oversight prevent for high-risk AI?", "en"),
+        ("Quels risques le contrôle humain des systèmes d’IA à haut risque doit-il prévenir ?", "fr"),
         ("Le RGPD permet-il de refuser une décision automatisée ?", "fr"),
         ("What must a data processor agreement under GDPR cover?", "en"),
         ("Quand le fournisseur d’IA à haut risque doit-il signaler un incident grave ?", "fr"),
@@ -588,9 +598,22 @@ def test_bilingual_drafts_require_sources_and_review():
             assert "2017/745" in res.answer and "2017/746" in res.answer
             assert all(x in res.answer for x in (("soupçonne", "connaissance", "droits fondamentaux") if lang == "fr"
                                                   else ("suspects", "aware", "fundamental rights")))
+        if guides.topic(q) == "child_consent":
+            assert {"GDPR Art. 8(1)", "GDPR Art. 8(2)", "GDPR Art. 8(3)", "GDPR Art. 6(1)"} == {c["ref"] for c in res.citations}
+            assert all(x in res.answer for x in ("13", "16", "parental"))
+        if guides.topic(q) == "access_fees":
+            assert {"GDPR Art. 12(4)", "GDPR Art. 12(5)", "GDPR Art. 15(3)", "GDPR Art. 15(4)"} == {c["ref"] for c in res.citations}
+            assert all(x in res.answer for x in ("administrati", "excessi", "manifest"))
+        if guides.topic(q) == "oversight":
+            assert "AI Act Art. 14(2)" in {c["ref"] for c in res.citations}
+            assert ("raisonnablement prévisible" if lang == "fr" else "reasonably foreseeable misuse") in res.answer
         source = res.sources[0]["chunk_id"]
         assert guides.draft(q, lang, index.by_id | {source: index.by_id[source] | {"text": "amended"}}) is None
     for q in ("What if our processor contract is verbal?", "What is the deadline for death?",
+              "Under GDPR what is the age of consent for children online in Ireland?",
+              "Quel âge pour le consentement d'un enfant en ligne en France selon le RGPD ?",
+              "Does GDPR permit a €50 fee for a second copy?", "Can I charge repeated requests for deletion under GDPR?",
+              "Under the AI Act, which risks should human oversight of high-risk AI minimise? Who is liable for misuse?",
               "What must a processor contract include under GDPR and the AI Act?",
               "When must a provider report a high-risk AI serious incident involving critical infrastructure?"):
         assert guides.topic(q) is None

@@ -116,6 +116,12 @@ def qualifications(question: str, refs: set[str], answer: str = "", cited: set[s
 
 def _missing_qualification(q: str, a: str, refs: set[str]) -> str:
     """Targeted repair instructions for omissions seen even after a supported review."""
+    if "GDPR Art. 12" in refs:
+        for line in a.splitlines():
+            if (re.search(r"refus|decline", line) and re.search(r"identif", line)
+                    and not re.search(r"demonstr|demontr|prove|prouv|establish|etablir|show", line)):
+                return ("GDPR 12(2): remove irrelevant identity rules. If relevant, preserve the Article 11(2) "
+                        "scope and the controller's burden to demonstrate inability to identify the person.")
     if ("AI Act Art. 73" in refs and re.search(_DEATH, q)
             and re.search(r"\bwhen\b|deadline|delai|quand|how (?:soon|quickly|long)", q)
             and not re.search(_URGENT, q)):
