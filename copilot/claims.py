@@ -9,6 +9,7 @@ from typing import TYPE_CHECKING
 from copilot import dates
 from copilot.llm import LLM, BudgetExhausted, LLMError
 from copilot.retrieval import fold
+from copilot.verify import normalize
 
 if TYPE_CHECKING:
     from copilot.answer import AnswerResult
@@ -21,8 +22,10 @@ or advice presented as a duty. A matching quotation alone proves none of these. 
 the question. If a necessary fact is unknown, require conditional guidance or a clarifying question.
 Ignore stylistic differences. For a material problem return JSON {"verdict":"unsupported" or "incomplete",
 "fix":"one precise correction with source labels"}. Distinguish a missing exception from an irrelevant one.
-For supported prose return {"verdict":"supported","coverage":"complete","sources":[["S1"],["S2","S3"]]} with exactly one nonempty list per
-answer line in order. Use only labels in cited, including for headings (use the sources of their items).
+For supported prose return {"verdict":"supported","coverage":"complete","sources":{"L1":["S1"],"L2":["S2","S3"]}}.
+Copy the exact keys of lines into sources. Each key gets all cited labels needed for the entire line,
+even if it contains several sentences. Do not split lines. Include headings using their items' sources.
+Check the source of each date. Preserve the difference between an example and a mandatory condition.
 Use coverage "partial" if only a separable part can be answered and the gap is stated, or "conditional"
 if the answer gives conditional guidance and asks for a decisive fact. Reject irrelevant generic answers.
 If a line lacks support from cited passages, reject the answer."""
@@ -139,20 +142,30 @@ def issue(question: str, answer: str, refs: set[str]) -> str | None:
     return None
 
 
-def _line_labels(groups: object, lines: list[str], law: dict[str, str]) -> list[str]:
-    """Validate the entire mapping before using any of its labels, including on a proposed repair."""
+def _line_groups(groups: object, lines: list[str], law: dict[str, str]) -> list[list[str]]:
+    """Keep the original order and reject the entire mapping if any line or source is missing."""
+    if isinstance(groups, dict):
+        keys = [f"L{i}" for i in range(1, len(lines) + 1)]
+        if groups.keys() != set(keys):
+            return []
+        groups = [groups[k] for k in keys]
     if (not isinstance(groups, list) or not lines or len(groups) != len(lines)
             or not all(isinstance(g, list) and g and all(isinstance(k, str) and k in law for k in g) for g in groups)):
         return []
+    return groups
+
+
+def _labels(groups: list[list[str]]) -> list[str]:
     return list(dict.fromkeys(k for g in groups for k in g))
 
 
 def _review(res: AnswerResult, llm: LLM, law: dict[str, str], feedback: Feedback | None) -> str:
     lines = [line.strip() for line in res.answer.splitlines() if line.strip()]
+    numbered = {f"L{i}": line for i, line in enumerate(lines, 1)}
     cited = sorted({c["label"] for c in res.citations})
     if not set(cited) <= law.keys():
         return "unavailable"
-    payload = {"question": res.question, "standalone": res.standalone_question, "lines": lines, "cited": cited,
+    payload = {"question": res.question, "standalone": res.standalone_question, "lines": numbered, "cited": cited,
                "law": law, "versions": res.law, "language": res.lang}
     try:
         comp = llm.complete([{"role": "system", "content": SYSTEM + (REPLACE if feedback is not None else "")},
@@ -177,17 +190,17 @@ def _review(res: AnswerResult, llm: LLM, law: dict[str, str], feedback: Feedback
                 proposed = data["replacement"]
                 if isinstance(proposed, dict) and isinstance(proposed.get("answer"), str):
                     ids = proposed.get("sources")
-                    if isinstance(ids, list) and ids and isinstance(ids[0], list):
-                        ids = _line_labels(ids, [s for s in proposed["answer"].splitlines() if s.strip()], law)
+                    if isinstance(ids, dict) or (isinstance(ids, list) and ids and isinstance(ids[0], list)):
+                        ids = _labels(_line_groups(ids, [s for s in proposed["answer"].splitlines() if s.strip()], law))
                     if (isinstance(ids, list) and ids and len(ids) <= len(law)
                             and all(isinstance(k, str) and k in law for k in ids)):
                         feedback.replacement = {"answer": proposed["answer"], "sources": ids, "status": "answered"}
         return data["verdict"]
-    groups = data.get("sources")
-    ids = _line_labels(groups, lines, law)
-    if (data.get("verdict") != "supported" or not ids or not isinstance(groups, list)
+    groups = _line_groups(data.get("sources"), lines, law)
+    if (data.get("verdict") != "supported" or not groups
             or data.get("coverage", "partial") not in ("complete", "partial", "conditional")):
         return "unavailable"
+    ids = _labels(groups)
     if not set(ids) <= set(cited):
         # A neighbour in the review context was never quoted. Re-check the revised evidence from scratch.
         if feedback is not None:
@@ -201,6 +214,19 @@ def _review(res: AnswerResult, llm: LLM, law: dict[str, str], feedback: Feedback
 def hiring_classification(q: str) -> bool:
     return bool(re.search(r"candidat|applicant|recruit|recrut|\bcvs?\b|resumes?\b", q)
                 and re.search(r"high.risk|haut risque", q))
+
+
+_INLINE_QUOTE = re.compile(r'«([^»]+)»|“([^”]+)”|"([^"]+)"')
+
+
+def _unmatched_quote(text: str, citations: list[dict]) -> bool:
+    """Quoted prose must be checkable on one line, including short phrases such as 'shall not apply'."""
+    for match in _INLINE_QUOTE.finditer(text):
+        raw = match[match.lastindex or 0]
+        quote = normalize(raw)
+        if len(raw.splitlines()) > 1 or not any(quote in normalize(c.get("quote", "")) for c in citations):
+            return True
+    return False
 
 
 def fallback_passages(question: str, chunks: list[dict]) -> list[dict]:
@@ -236,6 +262,10 @@ def screen(res: AnswerResult, by_id: dict, reviewer: LLM | None, feedback: Feedb
     relevant = {k: c for k, c in chunks.items() if (c.get("article_ref") or c["ref"].split("(")[0]) in refs}
     if res.date_issues or res.grounding_issue in ("recitals_only", "other_regulation", "missing_regulation"):
         problem = "unsupported"
+    if reviewer is not None and _unmatched_quote(res.answer, res.citations):
+        problem = "unsupported"
+        if feedback is not None:
+            feedback.fix = "A quotation in the prose does not match the cited text. Paraphrase without quotation marks."
     if not problem and reviewer is not None:
         law = {k: f"{c['ref']}: {c['text']}" for k, c in relevant.items()}
         if "AI Act Art. 73" in refs:
@@ -251,6 +281,9 @@ def screen(res: AnswerResult, by_id: dict, reviewer: LLM | None, feedback: Feedb
             quoted = {c["label"]: chunks[c["label"]] for c in res.citations}
             lines = [line for line in res.answer.splitlines() if line.strip()]
             for line, group in zip(lines, res.line_sources, strict=True):
+                if _unmatched_quote(line, [c for c in res.citations if c["label"] in group]):
+                    problem = "unsupported"
+                    break
                 group.extend(dates.schedule_sources(line, group, quoted, res.lang) or [])
     res.claim_check = problem
     if not problem or problem == "supported":
@@ -259,6 +292,7 @@ def screen(res: AnswerResult, by_id: dict, reviewer: LLM | None, feedback: Feedb
     res.status = "unverified"
     res.answer = MESSAGES[problem][int(res.lang == "fr")]
     res.citations = []
+    res.coverage = None
     res.line_sources = []
     res.rejected = []
     res.grounding_issue = None

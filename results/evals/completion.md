@@ -52,6 +52,36 @@ multiply the last pair by the respective rates and divide the sum by one million
 illustrative rates of $0.25 and $2.00 the last pair costs about $0.027 across nine requests.
 These are not Azure billing records. The shared daily cap is 300,000 tokens.
 
+## Five follow-up cases, 31 December 2026
+
+The same five cases went to Azure on two more revisions. A complete answer here means the automated
+review accepted it and marked its coverage complete. Each row represents one request per revision.
+
+| Case | `f51f184` | Seconds | `52d990e` | Seconds |
+|---|---|---:|---|---:|
+| Withdrawal (FR) | complete | 7.02 | complete | 6.10 |
+| Portability | complete after repair | 17.63 | complete | 10.48 |
+| Literacy | complete after repair | 10.66 | withheld | 11.55 |
+| Hiring (FR) | withheld | 15.82 | complete, wording defect | 10.57 |
+| Fatal incident (FR) | withheld | 20.23 | complete | 6.66 |
+
+Median / maximum time was 15.82 / 20.23 seconds, then 10.48 / 11.55 seconds. Both versions recorded
+helper usage, with no reported cache hits. Input / output tokens totalled 29,145 / 9,506 and
+24,519 / 5,329. The provider, request order and retrieval choices can affect these timings and counts.
+The cases informed development. They cannot estimate performance across all questions.
+
+On `52d990e` all 19 citation cards matched retrieved passages. The French hiring answer also put
+a paraphrase of Annex III in quotation marks in its prose and presented lack of material influence
+as a separate condition. Article 6(3) gives this as an example. Counting successful citation cards
+alone missed both defects. The literacy review returned eight source groups for eleven lines.
+The API withheld the answer because it could not establish which claims those groups supported.
+
+Of four additional questions (`cv-fr`, `rank-en`, `fatal-en`, `rectify-fr`), only `rank-en` was
+marked complete on `52d990e`. In the English incident response the reviewer returned four groups
+for one line. The next revision numbers each line for the reviewer and checks double-quoted prose
+against the cited passages. Reproduce the five paired cases with
+`python eval/completion.py follow-up risk death-fr literacy withdraw portable`.
+
 ## Reproduction
 
 Use the same deployed revision, Azure GPT-5 mini, GDPR `32016R0679` and AI Act `02024R1689-20260727`.

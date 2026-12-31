@@ -110,6 +110,46 @@ def test_line_check_uses_complete_source_and_retains_labels():
     assert QUOTE in reviewer.calls[0][1]["content"]
 
 
+@pytest.mark.parametrize("groups", [
+    {"L2": ["S1"], "L1": ["S1"]}, {"L1": ["S1"]}, {"L2": ["S1"], "L3": ["S1"]},
+    {"L1": ["S1"], "L2": ["S9"]}, {"L1": ["S1"], "L2": []}, {"L1": ["S1"], "L2": "S1"},
+])
+def test_review_must_map_every_numbered_line(groups):
+    def review(messages):
+        body = json.loads(messages[-1]["content"])
+        assert body["lines"] == {"L1": "Document the breach.", "L2": "Record the facts."}
+        return json.dumps({"verdict": "supported", "coverage": "complete", "sources": groups})
+
+    res = ask(FakeLLM(review))
+    if groups == {"L1": ["S1"], "L2": ["S1"]}:
+        assert res.status == "verified" and res.line_sources == [["S1"], ["S1"]]
+    else:
+        assert res.status == "unverified" and not res.coverage and not res.line_sources
+
+
+@pytest.mark.parametrize("marks", ["«»", "“”", '""'])
+def test_inline_paraphrase_cannot_be_passed_off_as_a_quotation(marks):
+    false = f"{marks[0]}The controller shall ignore any personal data breaches{marks[1]}"
+    model = FakeLLM(lambda _: json.dumps({"status": "answered", "answer": false, "sources": ["S1"]}))
+    reviewer = FakeLLM(lambda _: pytest.fail("The quotation contradicts the actual text"))
+    result = answer_question("Document a breach?", index=BM25Index([CHUNK]), llm=model, reviewer=reviewer)
+    assert len(model.calls) == 2 and result.status == "unverified" and false not in str(result.to_dict())
+    assert "quotation" in model.calls[1][-1]["content"]
+    valid = f"{marks[0]}{QUOTE}{marks[1]}"
+    model = FakeLLM(lambda _: json.dumps({"status": "answered", "answer": valid, "sources": ["S1"]}))
+    result = answer_question("Document a breach?", index=BM25Index([CHUNK]), llm=model,
+                             reviewer=FakeLLM(lambda _: '{"verdict":"supported","sources":{"L1":["S1"]}}'))
+    assert result.status == "verified"
+
+
+@pytest.mark.parametrize("quote", ["shall not apply", "controller shall\ndocument any personal data breaches"])
+def test_short_or_multiline_quote_cannot_escape_line_checks(quote):
+    model = FakeLLM(lambda _: json.dumps({"status": "answered", "answer": f"«{quote}»", "sources": ["S1"]}))
+    reviewer = FakeLLM(lambda _: pytest.fail("The quotation cannot be supported on this line"))
+    res = answer_question("Document a breach?", index=BM25Index([CHUNK]), llm=model, reviewer=reviewer)
+    assert res.status == "unverified" and not res.citations
+
+
 @pytest.mark.parametrize("reply", ['{"verdict":"unsupported"}', '{"verdict":"incomplete"}', "invalid", "[]",
                                    '{"verdict":"supported","sources":[[{}],["S1"]]}',
                                    '{"verdict":"supported","sources":[["S1"]]}',
@@ -176,13 +216,13 @@ def test_review_can_propose_one_replacement_but_never_approve_it(final):
 
     def review(messages):
         body = json.loads(messages[-1]["content"])
-        if body["lines"] == [original]:
+        if body["lines"] == {"L1": original}:
             assert "replacement" in messages[0]["content"]
             ids = {"missing": [], "unknown": ["S2"], "bad_type": [{}]}.get(final, ["S1"])
             return json.dumps({"verdict": "unsupported",
                                "replacement": {"answer": original if final == "unchanged" else corrected,
                                                "sources": ids, "quote": "fake text"}})
-        assert body["lines"] == [corrected] and QUOTE in body["law"]["S1"]
+        assert body["lines"] == {"L1": corrected} and QUOTE in body["law"]["S1"]
         assert "replacement" not in messages[0]["content"]
         return json.dumps({"verdict": final, "coverage": "complete", "sources": [["S1"]]})
 
@@ -217,7 +257,7 @@ def test_citation_only_repair_requires_fresh_review(approve, neighbour):
 
     def review(messages):
         body = json.loads(messages[-1]["content"])
-        assert body["lines"] == [text] and QUOTE in body["law"]["S2"]
+        assert body["lines"] == {"L1": text} and QUOTE in body["law"]["S2"]
         if body["cited"] == ["S1"]:
             if neighbour:
                 # The French hiring review marked the answer supported using a previously uncited neighbour.
@@ -245,9 +285,9 @@ def test_reviewer_replacement_may_group_sources_per_line(groups):
 
     def review(messages):
         body = json.loads(messages[-1]["content"])
-        if body["lines"] == ["Ignore the facts."]:
+        if body["lines"] == {"L1": "Ignore the facts."}:
             return json.dumps({"verdict": "unsupported", "replacement": {"answer": fixed, "sources": groups}})
-        assert body["lines"] == fixed.splitlines() and body["cited"] == ["S1"]
+        assert list(body["lines"].values()) == fixed.splitlines() and body["cited"] == ["S1"]
         return '{"verdict":"supported","coverage":"complete","sources":[["S1"],["S1"]]}'
 
     reviewer = FakeLLM(review)
