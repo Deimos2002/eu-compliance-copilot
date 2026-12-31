@@ -26,6 +26,8 @@ For supported prose return {"verdict":"supported","coverage":"complete","sources
 Copy the exact keys of lines into sources. Each key gets all cited labels needed for the entire line,
 even if it contains several sentences. Do not split lines. Include headings using their items' sources.
 Check the source of each date. Preserve the difference between an example and a mandatory condition.
+Compare the controlling paragraph with the answer for omitted qualifications, even in a yes/no answer.
+Do not treat a duty to take measures as a guaranteed outcome. Check extra statements as strictly as the answer.
 Use coverage "partial" if only a separable part can be answered and the gap is stated, or "conditional"
 if the answer gives conditional guidance and asks for a decisive fact. Reject irrelevant generic answers.
 If a line lacks support from cited passages, reject the answer."""
@@ -80,6 +82,36 @@ _DEATH = r"\b(?:death|dies|died|fatality|fatal incident|deces|mort|meurt|decedee
 _URGENT = r"widespread infringement|infraction de grande ampleur|violation a grande echelle|infrastructure"
 _TIME = re.compile(r"\b(\d+|one|two|ten|twelve|fifteen|un|deux|dix|douze|quinze)[ -]?(days?|jours?|h|hours?|heures?)\b")
 _DAYS = {"two": "2", "deux": "2", "ten": "10", "dix": "10", "fifteen": "15", "quinze": "15"}
+
+
+def qualifications(question: str, refs: set[str], answer: str = "", cited: set[str] | None = None) -> str:
+    """Use the same scoped reminders for drafting and for a single repair if a condition is missing."""
+    q, a = fold(question), fold(answer)
+    missing = refs - cited if cited is not None else set()
+    needed = []
+    if "GDPR Art. 16" in refs and re.search(r"incomplet|completer|supplementary statement|declaration complementaire", q):
+        if "GDPR Art. 16" in missing or not (re.search(r"purpose|finalite|objectif", a) and re.search(r"statement|declaration", a)):
+            needed.append("GDPR 16: completing incomplete data depends on processing purposes; include supplementary statements.")
+    if ("GDPR Art. 20" in refs and re.search(r"portabilit|directly to another controller|directement.*responsable", q)
+            and re.search(r"\bwhen\b|conditions|quand|dans quels cas|what data|quelles donnees", q)):
+        if "GDPR Art. 20" in missing or not all(re.search(p, a) for p in (
+                r"eras|delet|effac|suppression|article 17", r"public|publiqu", r"others?|autrui|tiers|autres", r"feasib|possible|faisab")):
+            needed.append("GDPR 20: cover personal data the person provided, automation AND (consent OR contract), "
+                          "technical feasibility for direct transfer, public task/authority exclusion and others' rights. "
+                          "Explicitly state that portability leaves the right to erasure unaffected (20(3)).")
+    if ("GDPR Art. 8" in refs and re.search(r"child|minor|enfant|mineur", q)
+            and re.search(r"\bage\b|\b1[3-6]\b", q) and re.search(r"consent|online|en ligne", q)
+            and ("GDPR Art. 8" in missing or not re.search(r"parent", a))):
+        needed.append("GDPR 8: cover the consent basis, direct online offer to children, default age, national floor "
+                      "and who must give or authorise consent below the applicable age.")
+    if ("AI Act Art. 4" in refs and re.search(r"ai literacy|maitrise de l.ia", q)
+            and re.search(r"staff|workers?|personnel|salarie|employe", q)
+            and ("AI Act Art. 4" in missing or not re.search(
+                r"support|promote|encourage|foster|facilitat|favoris|soutenir|developp|promouvo", a))):
+        needed.append("AI Act 4(1): state the providers' and deployers' duty to take measures supporting literacy, "
+                      "who is covered, tailoring factors and absence of an individual guarantee. Distinguish the "
+                      "Chapter I application date from the amended wording.")
+    return " ".join(needed)
 
 
 def _missing_qualification(q: str, a: str, refs: set[str]) -> str:
@@ -293,10 +325,18 @@ def screen(res: AnswerResult, by_id: dict, reviewer: LLM | None, feedback: Feedb
             for c in res.citations if c["label"] in chunks}
     question = res.standalone_question or res.question
     problem = issue(question, res.answer, refs)
-    if not problem and reviewer is not None and (fix := _missing_qualification(fold(question), fold(res.answer), refs)):
+    if not problem and reviewer is not None:
+        retrieved = {c.get("article_ref") or c["ref"].split("(")[0] for c in chunks.values()}
+        fix = _missing_qualification(fold(question), fold(res.answer), refs) or qualifications(question, retrieved, res.answer, refs)
+        if fix:
+            problem = "incomplete"
+            if feedback is not None:
+                feedback.fix = fix
+    if reviewer is not None and res.grounding_issue == "uncited_provision":
         problem = "incomplete"
         if feedback is not None:
-            feedback.fix = fix
+            feedback.fix += (" The draft referred to uncited provisions: " + ", ".join(res.uncited)
+                             + ". Cite the retrieved source for each claim. Remove unsupported claims and bracketed references.")
     if not problem and reviewer is None:
         return
     # Include neighbouring paragraphs even when only a short fragment was quoted.

@@ -4,7 +4,7 @@ import pytest
 
 from copilot import guides
 from copilot.answer import AnswerResult, answer_question, with_linked_provisions, without_bracket_refs
-from copilot.claims import Feedback, fallback_passages, issue, screen
+from copilot.claims import Feedback, fallback_passages, issue, qualifications, screen
 from copilot.config import CHUNKS, EVAL_DIR
 from copilot.llm import BudgetExhausted, FakeLLM, LLMError
 from copilot.retrieval import BM25Index, Hit
@@ -79,6 +79,74 @@ def test_portability_conditions_and_fallback_order():
     assert issue(q, "Data you provided. Automated processing based on consent or contract.", refs) is None
     chunks = [{"ref": f"GDPR Art. 20({p})"} for p in (2, 1, 4, 3)]
     assert [c["ref"] for c in fallback_passages(q, chunks)] == sorted(c["ref"] for c in chunks)
+
+
+@pytest.mark.parametrize("ref,q,partial,missing", [
+    ("GDPR Art. 16", "Puis-je faire compléter des données incomplètes ?",
+     "Oui, y compris par une déclaration complémentaire.", " Il faut tenir compte des finalités du traitement."),
+    ("GDPR Art. 16", "Can incomplete data be completed?",
+     "Yes, taking account of processing purposes.", " You may provide a supplementary statement."),
+    ("GDPR Art. 20", "When can I send data directly to another controller?",
+     "Where technically feasible, respecting others' rights and excluding public tasks.", " Erasure rights remain intact."),
+    ("GDPR Art. 20", "Quelles conditions pour la portabilité ?",
+     "Si possible, sauf mission publique et sous réserve des droits des tiers.", " Le droit à l’effacement est préservé."),
+    ("GDPR Art. 8", "L’âge du consentement pour un enfant est-il de 16 ans ?",
+     "En principe 16 ans, mais la loi nationale peut descendre à 13 ans.", " En dessous, accord du titulaire de l’autorité parentale."),
+    ("AI Act Art. 4", "Which staff need AI literacy?",
+     "Staff of providers and deployers need literacy.", " Those organisations must take measures to support it."),
+])
+def test_missing_qualifications_trigger_precise_repairs(ref, q, partial, missing):
+    reminder = qualifications(q, {ref})
+    assert reminder and qualifications(q, {ref}, partial) == reminder
+    assert not qualifications(q, {ref}, partial + missing)
+    assert qualifications(q, {ref}, partial + missing, {"GDPR Art. 6"}) == reminder
+    assert not qualifications(q, {"GDPR Art. 3"}, partial)
+
+
+def test_missing_governing_source_cannot_bypass_child_consent_check():
+    chunks = {key: CHUNK | {"chunk_id": key, "ref": ref + "(1)", "article_ref": ref}
+              for key, ref in [("basis", "GDPR Art. 6"), ("child", "GDPR Art. 8")]}
+    res = AnswerResult("Can a child consent online at age 14 under GDPR?", "en", "verified", "Consent is sufficient.",
+                       citations=[{"ref": "GDPR Art. 6(1)", "label": "S1"}],
+                       sources=[{"label": "S1", "chunk_id": "basis"}, {"label": "S2", "chunk_id": "child"}])
+    feedback = Feedback()
+    screen(res, chunks, FakeLLM(lambda _: pytest.fail("the governing article was omitted")), feedback)
+    assert res.status == "unverified" and "GDPR 8" in feedback.fix
+
+
+@pytest.mark.skipif(not CHUNKS.exists(), reason="run python -m copilot.ingest")
+def test_cross_references_for_conditions_are_available_to_generator():
+    from copilot.index import build_index
+    index = build_index("bm25_div")
+    for key, q, expected in [
+        ("gdpr.fr.art8.1", "Quel âge pour un enfant ?", {"GDPR Art. 6(1)"}),
+        ("gdpr.en.art20.3", "When is data portability available?", {"GDPR Art. 6(1)", "GDPR Art. 17(1)"}),
+        ("gdpr.fr.art30.5", "Une PME doit-elle tenir un registre ?", {"GDPR Art. 9(1)", "GDPR Art. 10"}),
+    ]:
+        chunk = index.by_id[key]
+        hits = with_linked_provisions([Hit(chunk, 1)], index.by_id, q)
+        assert {h.chunk["ref"] for h in hits[1:]} == expected
+        assert all(h.chunk["lang"] == chunk["lang"] for h in hits)
+        assert len(with_linked_provisions(hits, index.by_id, q)) == len(hits)
+    assert without_bracket_refs("Consentement (article 6, paragraphe 1, point a)) et service.") == "Consentement et service."
+    assert without_bracket_refs("Données (exemple (Art. 6)) et service.") == "Données (exemple) et service."
+
+
+@pytest.mark.parametrize("fixed", [True, False])
+def test_unquoted_reference_needs_a_new_grounded_review(fixed):
+    def generate(messages):
+        if "REPAIR:" in messages[-1]["content"]:
+            assert "Art. 34" in messages[-1]["content"]
+            if fixed:
+                return '{"status":"answered","answer":"The controller must document the breach.","sources":["S1"]}'
+        return '{"status":"answered","answer":"Notify everyone (Art. 34).","sources":["S1"]}'
+
+    model = FakeLLM(generate)
+    reviewer = FakeLLM(lambda _: '{"verdict":"supported","coverage":"complete","sources":{"L1":["S1"]}}')
+    res = answer_question("Document a breach?", index=BM25Index([CHUNK]), llm=model, reviewer=reviewer)
+    assert len(model.calls) == 2 and res.correction == "incomplete" and "Notify everyone" not in str(res.to_dict())
+    assert len(reviewer.calls) == int(fixed)
+    assert res.status == ("verified" if fixed else "unverified")
 
 
 @pytest.mark.skipif(not CHUNKS.exists(), reason="run python -m copilot.ingest")
