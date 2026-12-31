@@ -211,6 +211,10 @@ def test_gdpr_answer_gets_no_ai_act_dates():
     ("We are a 300-person company about to buy a SaaS tool that ranks CVs. What do we have to do as the deployer?", False),
     ("Do we have to train our staff on AI under the AI Act, and since when?", True),
     ("When do the obligations apply? Has that date been postponed?", True),
+    ("Under GDPR, can a controller take three months to respond to a complicated access request?", True),
+    ("Under the EU AI Act what duties apply?", False),
+    ("Selon le RGPD, peut-on refuser cette demande ?", True),
+    ("Selon le RGPD, quels délais s’appliquent ?", False),
     ("Devons-nous former notre personnel ?", True),
     ("Quelles obligations pour le déployeur ?", False),
 ])

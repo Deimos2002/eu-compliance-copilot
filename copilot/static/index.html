@@ -3,27 +3,30 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
-<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#121212" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#f8f8f4" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0b0b0c" media="(prefers-color-scheme: dark)">
 <meta name="apple-mobile-web-app-title" content="Copilot">
 <meta name="format-detection" content="telephone=no">
 <meta name="description" content="Questions on the GDPR and the EU AI Act, answered from the official texts with quotations checked word for word.">
 <title>Compliance Copilot</title>
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%23111'/%3E%3Cpath d='M7 10h18M7 22h11' stroke='white' stroke-width='3'/%3E%3Cpath d='M7 16h18' stroke='%23ffe94a' stroke-width='5'/%3E%3C/svg%3E">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath fill='%23003399' d='M1 6Q10 5 15 10V29Q9 25 1 25ZM31 6Q22 5 17 10V29Q23 25 31 25Z'/%3E%3Cpath fill='%23c49239' d='M22 4h5v14l-2.5-2-2.5 2Z'/%3E%3C/svg%3E">
 <!-- No external fonts, scripts or trackers: a GDPR tool should not send visitors' IP addresses to third parties. -->
 <link rel="preload" href="/fonts/schibsted-grotesk.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/fonts/source-serif-4.woff2" as="font" type="font/woff2" crossorigin>
 <style>
   @font-face { font-family: "Schibsted Grotesk"; src: url(/fonts/schibsted-grotesk.woff2) format("woff2"); font-weight: 400 900; font-display: swap; }
   @font-face { font-family: "Source Serif 4"; src: url(/fonts/source-serif-4.woff2) format("woff2"); font-weight: 200 900; font-display: swap; }
   :root {
     color-scheme: light dark;
-    --bg: light-dark(#fff, #121212); --raise: light-dark(#f2f2f2, #202020); --line: light-dark(#dcdcdc, #333);
-    --ink: light-dark(#111, #f1f1f1); --dim: light-dark(#5e5e5e, #a3a3a3);
-    --me: light-dark(#111, #f1f1f1); --on-me: light-dark(#fff, #111);
-    --mark: light-dark(#ffe94a, #574d00); --on-mark: light-dark(#111, #fff6b3);
-    --chip: light-dark(#fff4a3, #3b3500); --chip-on: light-dark(#ffe011, #6b5f00); --bad: light-dark(#b3261e, #ff8f85);
+    --bg: light-dark(#f8f8f4, #0b0b0c); --paper: light-dark(#fff, #161617);
+    --raise: light-dark(#eceef3, #222224); --line: light-dark(#d9dde5, #313134);
+    --ink: light-dark(#17243f, #f3f3f4); --dim: light-dark(#566177, #b4b4ba);
+    --me: light-dark(#003399, #8dafff); --on-me: light-dark(#fff, #08132c);
+    --mark: light-dark(#f9e3a8, #59471a); --on-mark: light-dark(#302400, #fff2ca);
+    --chip: light-dark(#e6edfc, #1a202d); --chip-on: light-dark(#ceddfa, #243557); --bad: light-dark(#a33a29, #ffab99);
+    --gold: light-dark(#b38940, #dfb86e); --width: 790px;
     --ui: "Schibsted Grotesk", system-ui, sans-serif; --law: "Source Serif 4", Georgia, serif;
-    --ease: cubic-bezier(.22, 1, .36, 1); --panel: 46vw;
+    --ease: cubic-bezier(.22, 1, .36, 1); --panel: min(46vw, 720px);
   }
   :root[data-theme="light"] { color-scheme: light; }
   :root[data-theme="dark"] { color-scheme: dark; }
@@ -37,26 +40,31 @@
   button { font: inherit; color: inherit; background: none; border: 0; padding: 0; text-align: left; cursor: pointer; }
   button:disabled { cursor: not-allowed; }
   a { color: inherit; text-underline-offset: 3px; }
-  :focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+  :focus-visible { outline: 3px solid var(--me); outline-offset: 2px; }
   svg { width: 20px; height: 20px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
   .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .skip { position: absolute; left: 12px; top: -60px; z-index: 9; background: var(--me); color: var(--on-me); padding: 8px 14px; }
   .skip:focus { top: 12px; }
 
   /* The chat keeps its own column; opening the law gives it a second one. */
-  .app { display: grid; grid-template-columns: minmax(0, 1fr) 0px; height: 100dvh; overflow: hidden; transition: grid-template-columns .42s var(--ease); }
+  .app { display: grid; grid-template-columns: minmax(0, 1fr) 0px; height: 100dvh; overflow: hidden; transition: grid-template-columns .28s var(--ease); }
   .app.open { grid-template-columns: minmax(0, 1fr) var(--panel); }
   .chat { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr) auto; min-width: 0; height: 100dvh; }
 
-  .bar { display: flex; align-items: center; gap: 4px; min-height: 60px; padding: env(safe-area-inset-top) 16px 0 28px; font-size: 15px; color: var(--dim); }
-  .bar b { flex: 1; color: var(--ink); font-size: 16px; font-weight: 700; white-space: nowrap; }
-  .bar button { display: flex; align-items: center; gap: 7px; min-height: 44px; padding: 0 10px; border-radius: 8px; white-space: nowrap; transition: color .15s; }
-  .bar button:hover, .bar button[aria-pressed="true"] { color: var(--ink); }
-  .bar button[aria-pressed="true"] { font-weight: 700; }
-  .bar .ico svg { display: none; }
+  .bar { display: flex; align-items: center; gap: 6px; padding: calc(13px + env(safe-area-inset-top)) 4% 13px; font-size: 14px; border-bottom: 1px solid var(--line); }
+  .bar b { flex: 1; display: flex; gap: 11px; align-items: center; font: 650 22px/1.05 var(--law); letter-spacing: -.04em; }
+  .brand { width: 35px; height: 35px; fill: var(--me); stroke: none; }
+  .bar button, #shuffle { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; padding: 0 12px; border-radius: 8px; white-space: nowrap; transition: background .16s, color .16s; }
+  .bar button:hover, #shuffle:hover { background: var(--raise); color: var(--me); }
+  .bar .ico { font-weight: 550; }
+  #theme { color: var(--dim); }
+  .languages { display: flex; margin-left: 6px; align-items: center; padding: 0 3px; border-radius: 9px; background: var(--raise); }
+  .languages button { min-height: 32px; width: 42px; margin-block: 3px; font-size: 13px; font-weight: 600; color: var(--dim); border-radius: 6px; }
+  .languages [aria-pressed=true] { background: var(--paper); box-shadow: 0 1px 3px #17243f22; color: var(--me); }
+  #new-chat { color: var(--me); }
 
-  #menu { inset: 58px 20px auto auto; width: min(360px, calc(100vw - 24px)); max-height: 80dvh; overflow: auto; margin: 0; padding: 18px; border: 1px solid var(--line); border-radius: 14px;
-          background: var(--bg); color: var(--ink); font-size: 15px; box-shadow: 0 18px 50px -18px rgb(0 0 0 / .35);
+  #menu { inset: 64px 5% auto auto; width: min(360px, calc(100vw - 24px)); max-height: 80dvh; overflow: auto; margin: 0; padding: 18px; border: 1px solid var(--line); border-radius: 14px;
+          background: var(--paper); color: var(--ink); font-size: 15px; box-shadow: 0 18px 50px -18px rgb(0 0 0 / .35);
           opacity: 0; transform: translateY(-8px); transition: opacity .2s, transform .28s var(--ease), display .28s allow-discrete, overlay .28s allow-discrete; }
   @media (min-width: 861px) { .app.open ~ #menu { right: calc(var(--panel) + 20px); } }
   @media (min-width: 861px) and (max-width: 1500px) {
@@ -64,100 +72,133 @@
     .open .bar .ico { width: 44px; padding: 0; justify-content: center; }
     .open .bar .ico svg { display: block; }
     .open .bar .ico span { display: none; }
-    .open .bar b::before { display: none; }
   }
   #menu:popover-open { opacity: 1; transform: none; }
   @starting-style { #menu:popover-open { opacity: 0; transform: translateY(-8px); } }
   .conv { display: flex; border-radius: 8px; }
-  .conv.active { background: var(--raise); font-weight: 600; }
+  .conv:hover { background: var(--raise); }
+  .conv.active { background: var(--chip); font-weight: 600; }
   .conv .pick { flex: 1; min-width: 0; min-height: 44px; padding: 0 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .conv .del { width: 44px; display: grid; place-items: center; color: var(--dim); }
   .conv .del:hover { color: var(--bad); }
   #menu .note { color: var(--dim); font-size: 14px; }
   #menu hr { border: 0; border-top: 1px solid var(--line); margin: 14px 0; }
-  .docs a { display: flex; justify-content: space-between; padding: 8px 0; }
-  .docs span { color: var(--dim); }
+  #menu h2 { font: 600 21px var(--law); margin-bottom: 12px; }
+  .docs a { display: block; padding: 8px 0; text-decoration: none; }
+  .docs a:hover b { text-decoration: underline; }
+  .docs span { display: block; color: var(--dim); font-size: 13px; }
 
-  .scroll { position: relative; overflow-y: auto; overscroll-behavior: contain; padding: 14px 28px 24px; }
-  .col { max-width: 660px; margin: 0 auto; }
-  .bar { border-bottom: 1px solid var(--line); }
-  .bar b::before { content: "§"; display: inline-block; font: 600 21px/30px var(--law); text-align: center; width: 30px; margin-right: 10px; background: var(--mark); color: var(--on-mark); border-radius: 5px; }
-  .home { min-height: 100%; display: flex; flex-direction: column; justify-content: center; padding-block: 20px; }
-  .home h1 { font: 600 clamp(34px, 4vw, 48px)/1.12 var(--law); letter-spacing: -.035em; text-wrap: balance; }
-  .home > p { font-size: 18px; color: var(--dim); margin: 12px 0 24px; text-wrap: pretty; }
-  .home .dock { padding: 0; }
-  .home .composer { border-radius: 14px; padding: 12px; }
-  .home textarea { min-height: 78px; padding-left: 4px; }
-  .home .fine { text-align: left; }
-  .home h2 { font-size: 15px; margin: 32px 0 8px; }
-  #examples { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 24px; }
-  #examples button { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 8px; min-height: 66px; padding: 12px 0; border-top: 1px solid var(--line); font-size: 15px; }
-  #examples button:hover { text-decoration: underline; text-underline-offset: 4px; }
-  #examples svg { color: var(--dim); width: 16px; }
-  @media (max-width: 600px) {
-    #examples { grid-template-columns: 1fr; }
-    #examples button { min-height: 48px; padding: 9px 0; }
-    .home h2 { margin-top: 22px; }
-    .bar b::before { display: none; }
-    .home .composer { display: grid; gap: 4px; }
-    .home textarea { width: 100%; min-height: 58px; }
-    .home .send { justify-self: end; }
-  }
+  .scroll { position: relative; overflow-y: auto; overscroll-behavior: contain; padding: 0 30px; }
+  @media (min-width: 861px) { .scroll { scrollbar-gutter: stable both-edges; } }
+  .col { max-width: var(--width); margin: 0 auto; }
+  .home { min-height: 100%; display: flex; flex-direction: column; padding-top: clamp(24px, 30vh - 198px, 108px); }
+  .intro { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 26px; }
+  .intro h1 { font: 500 clamp(38px, 5vw, 58px)/1.1 var(--law); letter-spacing: -.055em; text-wrap: balance; }
+  .intro em { color: var(--me); white-space: nowrap; }
+  :lang(fr) .intro h1 { font-size: clamp(34px, 4vw, 43px); }
+  :lang(fr) .intro h1 span { white-space: nowrap; }
+  .intro p { color: var(--dim); margin-top: 14px; max-width: 470px; line-height: 1.55; text-wrap: pretty; }
+  .engraving { width: 30%; height: auto; color: var(--me); stroke-width: 1; }
+  .examples-head, .home footer, .references, .references a, .fine, .tools { display: flex; align-items: center; }
+  .examples-head { margin: 30px 0 4px; justify-content: space-between; }
+  .examples-head h2 { font: 600 22px var(--law); letter-spacing: -.035em; }
+  #shuffle { color: var(--dim); font-size: 14px; margin-right: -8px; }
+  #shuffle svg { width: 16px; transition: transform .3s var(--ease); }
+  #shuffle:active svg { transform: rotate(150deg); }
+  #examples { margin-bottom: 34px; }
+  #examples button { display: grid; width: 100%; grid-template-columns: auto 1fr auto; align-items: center; gap: 16px; min-height: 59px; padding: 10px 6px; border-top: 1px solid var(--line); font-size: 16px; line-height: 1.45; transition: color .16s, background .16s; }
+  #examples button:last-child { border-bottom: 1px solid var(--line); }
+  #examples button:hover { color: var(--me); background: var(--raise); }
+  #examples svg { color: var(--me); stroke-width: 1.6; }
+  #examples svg:last-child { color: var(--dim); width: 17px; transition: transform .18s; }
+  #examples button:hover svg:last-child { transform: translate(-3px,-3px); color: var(--me); }
+  .home footer { justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-top: auto; padding: 12px 0 max(20px, env(safe-area-inset-bottom)); font-size: 13px; color: var(--dim); }
+  .references { gap: 20px; }
+  .references a { gap: 4px; min-height: 44px; font-weight: 550; text-decoration: none; }
+  .references a:hover { color: var(--me); text-decoration: underline; }
+  .references svg { width: 15px; }
   .pills { display: flex; flex-wrap: wrap; gap: 8px; }
-  .pills button { border: 1px solid var(--line); border-radius: 22px; padding: 9px 16px; min-height: 44px; font-size: 15px; transition: border-color .15s, transform .15s var(--ease); }
-  .pills button:hover { border-color: var(--ink); }
+  .pills button { border: 1px solid var(--line); border-radius: 9px; padding: 9px 13px; min-height: 44px; font-size: 14px; transition: border-color .15s, transform .15s var(--ease); }
+  .pills button:hover { border-color: var(--me); color: var(--me); }
   .pills button:active, .chip:active { transform: scale(.97); }
 
-  .thread { display: flex; flex-direction: column; gap: 24px; }
-  .u { align-self: flex-end; max-width: 85%; background: var(--me); color: var(--on-me); padding: 11px 17px; border-radius: 20px; white-space: pre-wrap; overflow-wrap: anywhere; }
-  .new { animation: rise .42s var(--ease) backwards; }
-  .new .foot, .follow.new { animation: rise .42s var(--ease) .12s backwards; }
-  @keyframes rise { from { opacity: 0; transform: translateY(14px); } }
+  .thread { display: flex; flex-direction: column; gap: 22px; padding: 28px 2px; max-width: 710px; }
+  .u { align-self: flex-end; max-width: 90%; background: var(--chip); padding: 13px 18px; border-radius: 16px 16px 3px 16px; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .answer-title { display: flex; align-items: center; gap: 9px; font: 600 21px/1.3 var(--law); letter-spacing: -.025em; margin-bottom: 14px; }
+  .answer-title svg { width: 25px; height: 25px; }
+  .new { animation: rise .26s var(--ease) backwards; }
+  @keyframes rise { from { opacity: 0; transform: translateY(7px); } }
   .side { font-size: 15px; color: var(--dim); margin-bottom: 8px; }
   .side b { color: var(--ink); font-weight: 650; }
   .side.bad b { color: var(--bad); }
-  .md { overflow-wrap: anywhere; }
-  .md p, .md ul { margin-bottom: 12px; text-wrap: pretty; }
+  .md { overflow-wrap: anywhere; line-height: 1.68; }
+  .md p, .md ul { margin-bottom: 13px; text-wrap: pretty; }
   .md > :last-child { margin-bottom: 0; }
   .md ul { padding-left: 20px; }
   .md li { margin: 5px 0; }
   .md strong { font-weight: 700; }
+  .explanation .md { margin: 3px 0 18px; font-size: 16px; }
+  .md table { width: 100%; table-layout: fixed; border-collapse: collapse; }
+  .md th, .md td { padding: 10px 0; text-align: left; vertical-align: top; }
+  .md th { width: 32%; padding-right: 14px; font-weight: 600; }
+  .md tr + tr { border-top: 1px solid var(--line); }
+  .timeline { list-style: none; padding-left: 6px; }
+  .md .timeline li { position: relative; margin: 0; padding: 0 0 14px 20px; border-left: 1px solid var(--line); }
+  .md .timeline li:last-child { padding-bottom: 0; border-color: transparent; }
+  .timeline li::before { content: ""; position: absolute; top: .55em; left: -5px; width: 9px; height: 9px; border-radius: 50%; background: var(--me); }
+  .checklist li::marker { color: var(--me); content: "▪  "; }
   .asof { margin-top: 8px; font-size: 13px; color: var(--dim); }
   .foot { margin-top: 14px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 14px; color: var(--dim); }
-  .chip { background: var(--chip); color: var(--on-mark); font-size: 14px; font-weight: 600; padding: 6px 11px; border-radius: 6px; transition: background .2s, transform .15s var(--ease); }
+  .chip { background: var(--chip); color: var(--me); font-size: 14px; font-weight: 600; padding: 8px 11px; border-radius: 6px; transition: background .2s, transform .15s var(--ease); }
   .chip:hover, .chip[aria-expanded="true"] { background: var(--chip-on); }
+  .md .cite { display: inline-block; vertical-align: 2px; font: 650 12px/24px var(--ui); min-width: 24px; text-align: center; margin-left: 4px; padding: 0 4px; scroll-margin-block: 10px; }
+  .chip[aria-expanded=true] { box-shadow: inset 0 0 0 1px var(--me); }
+  .foot > span { flex-basis: 100%; }
   .acts { flex-basis: 100%; display: flex; gap: 16px; }
-  .acts button { min-height: 32px; text-decoration: underline; text-decoration-color: var(--line); text-underline-offset: 4px; transition: color .15s; }
+  .acts button { min-height: 44px; text-decoration: underline; text-decoration-color: var(--line); text-underline-offset: 4px; transition: color .15s; }
   .acts button:hover { color: var(--ink); }
   .extract { font: 17px/1.6 var(--law); margin: 18px 0 8px; }
-  .quotes { margin-top: 14px; }
-  .quotes summary { cursor: pointer; font-size: 15px; font-weight: 600; padding-block: 10px; }
+  .quotes { border-top: 1px solid var(--line); overflow-wrap: anywhere; scroll-margin-block: 10px; }
+  .md + .quotes { margin-top: 20px; }
+  .quotes summary { cursor: pointer; font-size: 15px; color: var(--me); font-weight: 600; padding-block: 11px; }
+  .quotes summary:focus-visible { border-radius: 3px; outline-offset: 0; }
   .quotes blockquote { margin: 8px 0 16px; padding-left: 14px; border-left: 3px solid var(--mark); font: 17px/1.5 var(--law); overflow-wrap: anywhere; }
   .quotes b { display: block; font: 600 14px/1.6 var(--ui); }
 
-  /* One request, one unknown duration: a highlighter passes over the words until the answer is here. */
-  .wait span { background: linear-gradient(var(--mark), var(--mark)) no-repeat 0 / 0 100%; padding: 3px 0; animation: read 1.8s var(--ease) infinite; }
-  @keyframes read { 0% { background-size: 0 100%; background-position: 0 0; } 55% { background-size: 100% 100%; background-position: 0 0; } 56% { background-size: 100% 100%; background-position: 100% 0; } 100% { background-size: 0 100%; background-position: 100% 0; } }
+  .wait { display: flex; gap: 12px; align-items: center; color: var(--me); font: 500 18px var(--law); }
+  .wait::before { content: ""; width: 16px; height: 16px; border: 2px solid var(--chip-on); border-top-color: var(--me); border-radius: 50%; animation: spin .9s linear infinite; }
+  @keyframes spin { to { transform: rotate(1turn); } }
 
-  .dock { padding: 6px 28px max(14px, env(safe-area-inset-bottom)); }
-  .composer { max-width: 660px; margin: 0 auto; display: flex; align-items: flex-end; gap: 10px; border: 1.5px solid var(--ink); border-radius: 27px; padding: 5px 5px 5px 20px; transition: box-shadow .2s; }
-  .composer:focus-within { box-shadow: 0 0 0 3px var(--mark); }
-  .composer textarea { flex: 1; min-width: 0; border: 0; outline: 0; resize: none; background: none; color: inherit; font: inherit; line-height: 24px; height: 44px; max-height: 190px; padding: 10px 0; }
-  .composer textarea::placeholder { color: var(--dim); opacity: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .send { min-height: 44px; padding: 0 20px; border-radius: 22px; background: var(--me); color: var(--on-me); font-weight: 650; font-size: 15px; transition: opacity .15s, transform .15s var(--ease); }
-  .send:active { transform: scale(.96); }
-  .send:disabled { opacity: .35; }
-  .fine { max-width: 660px; margin: 9px auto 0; text-align: center; font-size: 13px; color: var(--dim); }
+  .dock { padding: 10px 28px max(14px, env(safe-area-inset-bottom)); }
+  .composer { max-width: 710px; margin: auto; display: flex; align-items: flex-end; gap: 12px; border: 1px solid light-dark(#bdc7dc, #49494e); background: var(--paper); border-radius: 15px; padding: 9px 10px 9px 18px; box-shadow: 0 2px 4px #17243f09, 0 9px 28px -8px #17243f14; transition: border-color .18s, box-shadow .18s; }
+  .composer:focus-within { border-color: var(--me); box-shadow: 0 0 0 3px light-dark(#00339915, #8dafff20), 0 8px 24px -8px #17243f1a; }
+  .composer textarea { flex: 1; min-width: 0; border: 0; outline: 0; resize: none; background: none; color: inherit; font: inherit; line-height: 24px; height: 44px; max-height: min(190px, 30dvh); padding: 10px 0; }
+  .composer textarea::placeholder { color: var(--dim); opacity: 1; }
+  .tools { gap: 12px; }
+  .send { min-height: 44px; padding: 0 17px; display: inline-flex; gap: 10px; align-items: center; justify-content: center; border-radius: 9px; background: var(--me); color: var(--on-me); font-weight: 600; font-size: 15px; transition: opacity .15s, transform .15s var(--ease), filter .15s; }
+  .send:hover:enabled { filter: brightness(1.13); }
+  .send:active:enabled { transform: scale(.96); }
+  .send:disabled { opacity: .78; }
+  .fine, .notice, #count { font-size: 13px; color: var(--dim); }
+  .fine { gap: 6px; flex: 1; line-height: 1.4; }
+  .fine svg { width: 16px; height: 16px; }
+  .notice { margin-top: 8px; text-align: center; }
+  .chat > .dock .fine, .home .notice { display: none; }
+  .home .dock { padding: 0; }
+  .home .composer { display: grid; grid-template-columns: minmax(0, 1fr); max-width: none; padding: 19px 18px 16px 22px; gap: 10px; }
+  .home textarea { min-height: 70px; padding: 0; font-size: 18px; }
+  #count { font-variant-numeric: tabular-nums; }
 
-  .law { min-width: 0; height: 100dvh; overflow: hidden auto; overscroll-behavior: contain; background: var(--bg); border-left: 1px solid var(--line); outline: 0; visibility: hidden; transition: visibility .42s; }
+  .law { min-width: 0; height: 100dvh; overflow: hidden auto; overscroll-behavior: contain; background: var(--paper); border-left: 1px solid var(--line); outline: 0; visibility: hidden; transition: visibility .28s; scroll-padding-top: 74px; }
   .open .law { visibility: visible; transition-duration: 0s; }   /* visible at once, so it can take the focus */
   .sheet { width: calc(var(--panel) - 1px); padding: 0 44px 60px; }
-  .sheet header { position: sticky; top: 0; background: var(--bg); padding: 10px 0 16px; z-index: 1; }
-  .sheet header > div { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 44px; font-size: 15px; color: var(--dim); }
-  .sheet header button { min-height: 44px; color: var(--ink); text-decoration: underline; text-underline-offset: 4px; }
-  .sheet h2 { font: 600 26px/1.2 var(--law); text-wrap: balance; }
+  .sheet header { position: sticky; top: 0; background: var(--paper); padding: 8px 0; z-index: 1; border-bottom: 1px solid var(--line); margin-bottom: 22px; display: flex; align-items: center; justify-content: space-between; gap: 16px; font-size: 15px; color: var(--me); font-weight: 600; }
+  .sheet header button { display: inline-flex; gap: 6px; align-items: center; min-height: 44px; color: var(--dim); font-size: 14px; font-weight: 500; }
+  .sheet header button:hover { color: var(--ink); }
+  .sheet h2 { font: 600 26px/1.2 var(--law); text-wrap: balance; margin-bottom: 24px; }
   .sheet h3 { font-size: 16px; margin: 28px 0 8px; }
-  .body { animation: rise .42s var(--ease) backwards; }
+  .body { animation: reveal .22s var(--ease); }
+  @keyframes reveal { from { opacity: 0; } }
   .part { display: grid; grid-template-columns: 34px minmax(0, 1fr); font: 17px/1.62 var(--law); color: var(--dim); margin-bottom: 16px; overflow-wrap: anywhere; }
   .part i { font: 600 14px/27px var(--ui); }
   .part.hit { color: var(--ink); }
@@ -168,26 +209,35 @@
   .row { display: flex; width: 100%; justify-content: space-between; gap: 16px; padding: 12px 0; border-bottom: 1px solid var(--line); font-size: 15px; }
   .row span { color: var(--dim); display: block; }
   .row:hover { border-color: var(--ink); }
-  .row em { font-style: normal; align-self: center; background: var(--chip); color: var(--on-mark); padding: 2px 8px; border-radius: 5px; font-size: 14px; font-weight: 600; }
+  .row em { font-style: normal; align-self: center; background: var(--chip); color: var(--me); padding: 2px 8px; border-radius: 5px; font-size: 14px; font-weight: 600; }
   .rej { padding: 12px 0; border-bottom: 1px solid var(--line); font-size: 15px; }
   .rej b { color: var(--bad); font-weight: 650; }
   .rej p { font: 16px/1.55 var(--law); color: var(--dim); margin-top: 4px; }
   .scrim { display: none; }
 
-  @media (min-width: 861px) and (max-width: 1100px) { :root { --panel: 50vw; } .sheet { padding-inline: 28px; } .open .bar .ico svg { display: block; } .open .bar .ico span { display: none; } }
+  @media (min-width: 601px) and (max-height: 875px) {
+    .home .composer { padding-block: 16px 14px; }
+    .home textarea { min-height: 58px; }
+    .intro { margin-bottom: 18px; }
+    .examples-head { margin-top: 22px; }
+    #examples { margin-bottom: 12px; }
+    #examples button { min-height: 54px; }
+    .home footer { padding-block: 6px 12px; }
+  }
+  @media (min-width: 861px) and (max-width: 1100px) { :root { --panel: 50vw; } .sheet { padding-inline: 28px; } .open .bar b { font-size: 18px; } }
   @media (max-width: 860px) {
     body { font-size: 16px; }
     .app, .app.open { grid-template-columns: minmax(0, 1fr); }
-    .bar { padding-left: 16px; padding-right: 6px; min-height: 56px; gap: 0; }
-    .bar b { white-space: normal; line-height: 1.15; }
+    .bar { padding: calc(8px + env(safe-area-inset-top)) 12px 8px 18px; gap: 0; }
+    .bar b { font-size: 19px; gap: 8px; }
+    .brand { width: 29px; height: 29px; }
     .bar .ico { width: 44px; padding: 0; justify-content: center; }
     .bar .ico svg { display: block; }
     .bar .ico span { display: none; }
-    .bar [data-lang][aria-pressed="true"] { display: none; }
-    .bar [data-lang] { min-width: 44px; justify-content: center; }
-    #menu { inset: calc(54px + env(safe-area-inset-top)) 12px auto auto; }
-    .scroll { padding: 8px 16px 20px; }
-    .home > p { font-size: 16px; margin: 12px 0 22px; }
+    .languages { margin-left: 2px; }
+    .languages button { width: 44px; min-height: 38px; }
+    #menu { inset: calc(58px + env(safe-area-inset-top)) 12px auto auto; }
+    .scroll { padding: 0 20px; }
     .dock { padding-inline: 12px; }
     .chip { padding: 10px 13px; }
     .acts button { min-height: 44px; }
@@ -199,27 +249,117 @@
     .scrim { display: block; position: fixed; inset: 0; z-index: 4; background: rgb(0 0 0 / .5); opacity: 0; pointer-events: none; transition: opacity .3s; }
     .open .scrim { opacity: 1; pointer-events: auto; }
   }
-  @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } .wait span { background-size: 100% 100%; } }
+  @media (max-width: 600px) {
+    .bar b { font-size: 17px; }
+    .bar { padding-inline: 14px 8px; }
+    .home { padding-top: 28px; }
+    .intro { display: block; position: relative; margin-bottom: 20px; }
+    .intro h1, :lang(fr) .intro h1 { font-size: clamp(28px, 8.4vw, 42px); max-width: 65%; }
+    .intro em { display: block; }
+    .intro p { margin-top: 14px; font-size: 15px; }
+    .engraving { position: absolute; top: 0; right: 0; width: 32%; max-height: 80px; }
+    .home .composer { padding: 15px; }
+    .home textarea { font-size: 16px; min-height: 60px; }
+    .fine { font-size: 12px; }
+    .send { padding-inline: 13px; gap: 6px; }
+    .examples-head { margin: 20px 0 4px; }
+    .examples-head h2 { font-size: 19px; }
+    #examples { margin-bottom: 8px; }
+    #examples button { font-size: 15px; gap: 11px; padding: 10px 0; }
+    .home footer { gap: 0; justify-content: center; flex-direction: column-reverse; text-align: center; padding-block: 4px max(14px, env(safe-area-inset-bottom)); }
+    .notice { font-size: 12px; }
+    .chat > .dock .send span { display: none; }
+    .tools { gap: 6px; }
+  }
+  @media (max-width: 440px) {
+    .languages [aria-pressed=true] { display: none; }
+    .languages { padding: 0; background: none; }
+    .languages button { margin: 0; min-height: 44px; color: var(--me); }
+    .bar b { margin-right: auto; }
+    .tools:has(#count:not([hidden])) .fine { display: none; }
+    #count { margin-right: auto; }
+  }
+  @media (max-width: 360px) {
+    .scroll { padding-inline: 14px; }
+    .bar b .brand { display: none; }
+    .home .send span { display: none; }
+    #shuffle { padding-inline: 7px; }
+  }
+  @media (max-height: 550px) {
+    .home { padding-top: 18px; }
+    .chat > .dock { padding-block: 4px; }
+    .chat > .dock .notice { margin-top: 2px; font-size: 11px; }
+  }
+  @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
 </style>
 </head>
 <body>
 <a class="skip" href="#q" data-i18n="skip"></a>
 <div class="app" id="app">
   <main class="chat" id="chat">
-    <div class="bar">
-      <b>Compliance Copilot</b>
+    <header class="bar">
+      <b><svg class="brand" viewBox="0 0 32 32" aria-hidden="true"><g id="book"><path d="M1 6Q10 5 15 10V29Q9 25 1 25ZM31 6Q22 5 17 10V29Q23 25 31 25Z"/><path fill="var(--gold)" d="M22 4h5v14l-2.5-2-2.5 2Z"/></g></svg>Compliance Copilot</b>
       <button type="button" class="ico" id="new-chat" data-i18n-label="newChat"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span data-i18n="newChat"></span></button>
-      <button type="button" class="ico" popovertarget="menu" data-i18n-label="history"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h10"/></svg><span data-i18n="history"></span></button>
-      <button type="button" class="ico" id="theme"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 000 16z" fill="currentColor"/></svg><span id="theme-label"></span></button>
-      <button type="button" data-lang="en" aria-label="English">EN</button>
-      <button type="button" data-lang="fr" aria-label="Français">FR</button>
-    </div>
+      <button type="button" class="ico" popovertarget="menu" data-i18n-label="history"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11a9 9 0 1 1 2.4 7M3 5v6h6m3-4v5l3 2"/></svg><span data-i18n="history"></span></button>
+      <button type="button" class="ico" id="theme"><svg viewBox="0 0 24 24" aria-hidden="true"></svg></button>
+      <div class="languages">
+        <button type="button" data-lang="en" aria-label="English">EN</button>
+        <button type="button" data-lang="fr" aria-label="Français">FR</button>
+      </div>
+    </header>
     <div class="scroll" id="scroll">
       <section class="col home" id="home">
-        <h1 data-i18n="headline"></h1>
-        <p data-i18n="sub"></p>
-        <h2 id="try-title" data-i18n="tryTitle"></h2>
+        <div class="intro">
+          <div><h1><span data-i18n="headline"></span> <em data-i18n="subject"></em></h1><p data-i18n="sub"></p></div>
+          <svg class="engraving" viewBox="0 0 260 155" aria-hidden="true">
+            <defs>
+              <pattern id="hatch" width="3" height="3" patternUnits="userSpaceOnUse"><path d="M0 3 3 0" stroke-width=".75"/></pattern>
+              <path id="star" fill="var(--gold)" stroke="none" d="M0-5 1-1.6 5-1.6 2 1 3 4.5 0 2.4-3 4.5-2 1-5-1.6-1-1.6Z"/>
+              <g id="column" fill="var(--bg)">
+                <path d="M0 0h18v3H0zM1 3h16l-3 4H4zM4 7h10l1 48H3zM2 55h14v3H2zM0 58h18v3H0z"/>
+                <path d="M4 10h10M6 12 5 53M8 12v41M10 12v41M12 12l1 41M3 5h12M4 8h10" stroke-width=".8"/>
+              </g>
+              <g id="tree">
+                <path d="M0 0v-69M0-6C-11-8-8-43-4-55L0-77Q5-55 6-37C9-21 7-10 0-6Z" fill="url(#hatch)"/>
+                <path d="m0-14-6-10m6 3 6-8m-6-2-5-10m5 4 5-11m-5 2-3-7m3-1 3-7"/>
+              </g>
+            </defs>
+            <circle cx="130" cy="93" r="73" fill="var(--chip)" stroke="none" clip-path="inset(0 0 26px)"/>
+            <g transform="translate(130 93)">
+              <use href="#star" x="-83" y="-3"/><use href="#star" x="-79" y="-27"/><use href="#star" x="-68" y="-49"/>
+              <use href="#star" x="-52" y="-67"/><use href="#star" x="-33" y="-78"/><use href="#star" x="-11" y="-84"/>
+              <use href="#star" x="11" y="-84"/><use href="#star" x="33" y="-78"/><use href="#star" x="52" y="-67"/>
+              <use href="#star" x="68" y="-49"/><use href="#star" x="79" y="-27"/><use href="#star" x="83" y="-3"/>
+            </g>
+            <use href="#tree" transform="translate(32 139) scale(.93)"/><use href="#tree" transform="translate(17 139) scale(.55)"/>
+            <use href="#tree" transform="translate(228 139) scale(1.05)"/><use href="#tree" transform="translate(244 139) scale(.66)"/>
+            <path d="M43 139v-31h30m114 0h30v31M42 111h23m132 0h21M47 115v19m4-19v19m4-19v19m150-19v19m4-19v19m4-19v19" fill="var(--bg)"/>
+            <path d="M66 70h128v61H66z" fill="url(#hatch)"/>
+            <path d="M67 71h126v57H67zM100 78h60v51h-60zM115 86h30v43h-30z" fill="var(--me)" fill-opacity=".26"/>
+            <path d="M53 59 130 27l77 32zM58 60h144v4H58zM62 64h136v7H62z" fill="var(--bg)" stroke-width="1.5"/>
+            <path d="M68 56 130 31l62 25zM78 53l52-19 52 19Z" fill="url(#hatch)"/>
+            <circle cx="130" cy="46" r="6" fill="var(--bg)"/><use href="#star" x="130" y="46"/>
+            <path d="M63 67h134" stroke-dasharray="1.5 3" stroke-width="4"/>
+            <g transform="translate(61 71)">
+              <use href="#column"/><use href="#column" x="24"/><use href="#column" x="48"/>
+              <use href="#column" x="72"/><use href="#column" x="96"/><use href="#column" x="120"/>
+            </g>
+            <path d="M57 132h146v4H57zM52 136h156v4H52zM47 140h166v4H47z" fill="var(--bg)"/>
+            <path d="M4 140h252M21 144h217M36 147h51m10 0h120M68 150h105m9 0h14" stroke-width="1.2"/>
+          </svg>
+        </div>
+        <div class="examples-head">
+          <h2 id="try-title" data-i18n="tryTitle"></h2>
+          <button type="button" id="shuffle"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 0 0-14-5L3 9m0-6v6h6m-5 4a8 8 0 0 0 14 5l3-3m0 6v-6h-6"/></svg><span data-i18n="more"></span></button>
+        </div>
         <div id="examples" role="group" aria-labelledby="try-title"></div>
+        <footer>
+          <span data-i18n="disclaimer"></span>
+          <div class="references">
+            <a id="link-gdpr" target="_blank" rel="noopener"><span data-i18n="gdprName"></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 18 18 6M7 6h11v11"/></svg></a>
+            <a id="link-aia" target="_blank" rel="noopener"><span data-i18n="aiaName"></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 18 18 6M7 6h11v11"/></svg></a>
+          </div>
+        </footer>
       </section>
       <section class="col thread" id="thread" aria-live="polite" aria-relevant="additions" hidden></section>
     </div>
@@ -227,15 +367,20 @@
       <form class="composer" id="form">
         <label for="q" class="sr-only" data-i18n="placeholderShort"></label>
         <textarea id="q" rows="1" maxlength="2000" autocomplete="off" enterkeyhint="send" aria-describedby="fine"></textarea>
-        <button class="send" type="submit" id="send" data-i18n="send" disabled></button>
+        <div class="tools">
+          <p class="fine" id="fine"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3m-4 5v2"/></svg><span data-i18n="noPii"></span></p>
+          <span id="count" hidden></span>
+          <button class="send" type="submit" id="send" data-i18n-label="send" disabled><span data-i18n="send"></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20V4m-7 7 7-7 7 7"/></svg></button>
+        </div>
       </form>
-      <p class="fine" id="fine"><span data-i18n="disclaimer"></span> <span data-i18n="noPii"></span>.</p>
+      <p class="notice"><span data-i18n="disclaimer"></span> <span data-i18n="noPii"></span></p>
     </div>
   </main>
   <div class="scrim" id="scrim"></div>
   <aside class="law" id="law" tabindex="-1" data-i18n-label="law" inert><div class="sheet" id="sheet"></div></aside>
 </div>
 <div id="menu" popover>
+  <h2 data-i18n="history"></h2>
   <nav id="convs" data-i18n-label="history"></nav>
   <hr>
   <div class="docs">
@@ -250,22 +395,27 @@
 const T = {
   fr: {
     skip: "Aller à la question", newChat: "Nouvelle conversation", noConvs: "Vos conversations de cet onglet apparaîtront ici.",
-    history: "Conversations", del: "Supprimer",
+    history: "Historique", del: "Supprimer", remove: "Supprimer cette conversation de l’onglet ?",
     gdprName: "RGPD", gdprRef: "Règlement (UE) 2016/679", aiaName: "Règlement IA", aiaRef: "Règlement (UE) 2024/1689",
-    headline: "Que souhaitez-vous vérifier ?",
-    sub: "Posez une question sur le RGPD ou le règlement européen sur l’IA. Ouvrez ensuite les articles cités pour vérifier la réponse.",
-    tryTitle: "Exemples à adapter",
-    placeholder: "Par exemple : dans quel délai notifier une violation de données ?", placeholderShort: "Posez votre question…", placeholderFollow: "Poser une question de suivi…", send: "Envoyer",
-    noPii: "Ne saisissez pas de données personnelles",
-    disclaimer: "Système d'IA. Information générale, pas un avis juridique.",
-    replace: "Remplacer votre brouillon par cet exemple ?", quotes: "Citations",
+    headline: "Le droit de l’UE", subject: "en pratique",
+    sub: "Interrogez le RGPD et le règlement européen sur l’IA. Chaque citation renvoie au texte officiel.",
+    tryTitle: "Questions types", more: "Autres exemples",
+    placeholderShort: "Posez votre question…", placeholderFollow: "Précisez votre question…", send: "Envoyer",
+    noPii: "Évitez les données personnelles.",
+    disclaimer: "Réponses par IA. Aucun conseil juridique.",
+    replace: "Remplacer votre brouillon par cet exemple ?", quotes: "Sources officielles",
+    short: "En bref", formats: {details: "Explications", checklist: "Points à vérifier", timeline: "Étapes et délais", comparison: "Comparaison"},
     checked: "Une IA a comparé la réponse aux passages cités. Aucune validation juridique humaine.",
     coverage: {partial: "Réponse partielle : les sources ne couvrent pas toute la question.", conditional: "La réponse dépend d’une précision de votre part."},
-    withheld: "Conclusion non affichée", evidence: "Passages officiels", basis: "Sources par ligne",
-    suggestions: ["Dans quel délai faut-il notifier une violation de données à l'autorité de contrôle ?",
-                  "Un chatbot doit-il indiquer aux utilisateurs qu'il est une IA ?",
+    withheld: "Conclusion non affichée", evidence: "Passages officiels",
+    suggestions: ["Quand faut-il signaler une violation de données à l’autorité de contrôle ?",
+                  "Un chatbot doit-il indiquer qu’il utilise l’IA ?",
                   "Quand faut-il désigner un délégué à la protection des données ?",
-                  "Quelles pratiques d'IA sont interdites par le règlement sur l'IA ?"],
+                  "Quelles pratiques le règlement sur l’IA interdit-il ?",
+                  "Quand puis-je demander l’effacement de mes données ?",
+                  "Une IA qui trie des CV est-elle classée à haut risque ?",
+                  "Combien de temps faut-il pour répondre à une demande d’accès ?",
+                  "Qui doit assurer le contrôle humain d’un système d’IA à haut risque ?"],
     followTitle: "Poursuivre :", followups: ["Quelles sont les sanctions ?", "Y a-t-il des exceptions ?", "À qui cela s'applique-t-il ?"],
     status: { verified: "Vérifié", partially_verified: "Partiellement vérifié", unverified: "Non vérifié", refused: "Hors des sources", unavailable: "Service saturé", off_topic: "Hors périmètre", clarify: "À préciser", error: "Erreur" },
     verdict: {
@@ -288,29 +438,34 @@ const T = {
                  recitals_only: "Les citations sont conformes au texte officiel, mais toutes proviennent de considérants, qui éclairent le règlement sans fixer d'obligations : vérifiez la réponse dans ses articles",
                  uncited_provision: "Les citations sont conformes au texte officiel, mais la réponse s'appuie aussi sur des dispositions qu'elle ne cite pas : vérifiez ces passages dans le texte" },
     dateIssue: "Les citations sont conformes au texte officiel, mais une date de la réponse ne correspond pas aux dates d'application du règlement sur l'IA (article 113 modifié) : voir la correction ci-dessous",
-    copy: "Copier", copied: "Copié", netError: "Le service ne répond pas. Réessayez dans un instant.", untitled: "Nouvelle conversation",
+    copy: "Copier", copied: "Copié", copyError: "Copie impossible", netError: "Le service ne répond pas. Réessayez dans un instant.", untitled: "Nouvelle conversation",
     theme: "Thème", themes: { auto: "Auto", light: "Clair", dark: "Sombre" },
     disclosure: "Vous échangez avec un système d'intelligence artificielle. Les réponses sont générées automatiquement à partir des textes officiels cités et ne constituent pas un avis juridique. Les données personnelles détectées sont retirées avant traitement ; les conversations restent dans cet onglet.",
     cats: { EMAIL: "e-mail", PHONE: "téléphone", IBAN: "IBAN", NIR: "n° de sécurité sociale", CARD: "carte bancaire", IP: "adresse IP", NAME: "nom" },
   },
   en: {
     skip: "Skip to the question box", newChat: "New conversation", noConvs: "Conversations from this tab will appear here.",
-    history: "Conversations", del: "Delete",
+    history: "History", del: "Delete", remove: "Delete this conversation from this tab?",
     gdprName: "GDPR", gdprRef: "Regulation (EU) 2016/679", aiaName: "EU AI Act", aiaRef: "Regulation (EU) 2024/1689",
-    headline: "What do you need to check?",
-    sub: "Ask about the GDPR or the EU AI Act. Open any citation to check the answer against the official text.",
-    tryTitle: "Start with an example and edit it",
-    placeholder: "For example: how quickly must a data breach be notified?", placeholderShort: "Ask a question…", placeholderFollow: "Ask a follow-up…", send: "Send",
-    noPii: "Do not enter personal data",
-    disclaimer: "AI system. General information, not legal advice.",
-    replace: "Replace your draft with this example?", quotes: "Quotations",
+    headline: "Ask about", subject: "EU law",
+    sub: "Get answers about the GDPR and the EU AI Act, with citations you can check against the official text.",
+    tryTitle: "Example questions", more: "More examples",
+    placeholderShort: "Type your question here…", placeholderFollow: "Ask a follow-up…", send: "Ask",
+    noPii: "Avoid sharing personal data.",
+    disclaimer: "AI-generated answers are not legal advice.",
+    replace: "Replace your draft with this example?", quotes: "Official sources",
+    short: "Short answer", formats: {details: "More details", checklist: "Checklist", timeline: "Timeline", comparison: "Comparison"},
     checked: "An AI check compared the answer with the cited passages. No human legal review.",
     coverage: {partial: "Partial answer: the sources do not cover the whole question.", conditional: "The answer depends on a detail you can clarify."},
-    withheld: "Conclusion withheld", evidence: "Official passages", basis: "Sources by line",
-    suggestions: ["How quickly must a personal data breach be notified to the supervisory authority?",
-                  "Must a chatbot tell users that it is an AI?",
+    withheld: "Conclusion withheld", evidence: "Official passages",
+    suggestions: ["How soon must we report a data breach to the supervisory authority?",
+                  "Must a chatbot disclose that it’s an AI?",
                   "When must an organisation appoint a data protection officer?",
-                  "Which AI practices are prohibited by the AI Act?"],
+                  "Which practices are prohibited under the EU AI Act?",
+                  "When can I ask a company to erase my personal data?",
+                  "Is an AI tool that screens job applications high-risk?",
+                  "How long can a controller take to respond to an access request?",
+                  "Who can oversee a high-risk AI system?"],
     followTitle: "Continue:", followups: ["What are the penalties?", "Are there exceptions?", "Who does this apply to?"],
     status: { verified: "Verified", partially_verified: "Partially verified", unverified: "Not verified", refused: "Outside the sources", unavailable: "Service busy", off_topic: "Out of scope", clarify: "Needs detail", error: "Error" },
     verdict: {
@@ -333,7 +488,7 @@ const T = {
                  recitals_only: "The quotations match the official text, but they all come from recitals, which explain the regulation without setting obligations: check the answer against its articles",
                  uncited_provision: "The quotations match the official text, but the answer also relies on provisions it does not quote: check those parts against the law" },
     dateIssue: "The quotations match the official text, but a date in the answer does not match the AI Act's application dates (Article 113 as amended): see the correction below",
-    copy: "Copy", copied: "Copied", netError: "The service is not responding. Please try again in a moment.", untitled: "New conversation",
+    copy: "Copy", copied: "Copied", copyError: "Copy failed", netError: "The service is not responding. Please try again in a moment.", untitled: "New conversation",
     theme: "Theme", themes: { auto: "Auto", light: "Light", dark: "Dark" },
     disclosure: "You are interacting with an AI system. Answers are generated automatically from the cited official texts and are not legal advice. Detected personal data is removed before processing; conversations stay in this tab.",
     cats: { EMAIL: "e-mail", PHONE: "phone", IBAN: "IBAN", NIR: "social security no.", CARD: "card number", IP: "IP address", NAME: "name" },
@@ -369,29 +524,51 @@ function setTheme(m) {
   theme = THEMES.includes(m) ? m : "auto";
   if (theme === "auto") document.documentElement.removeAttribute("data-theme"); else document.documentElement.dataset.theme = theme;
   const label = `${T[lang].theme}${lang === "fr" ? " :" : ":"} ${T[lang].themes[theme]}`;
-  $("#theme-label").textContent = label; $("#theme").setAttribute("aria-label", label);
+  $("#theme").title = label; $("#theme").setAttribute("aria-label", label);
+  $("#theme svg").innerHTML = {
+    auto: '<circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 0 0 16z" fill="currentColor"/>',
+    light: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/>',
+    dark: '<path d="M20 15a9 9 0 0 1-11-11 9 9 0 1 0 11 11Z"/>',
+  }[theme];
   try { localStorage.setItem(THEME, theme); } catch (_) {}
 }
 
 // ---------- minimal, safe Markdown ----------
-function md(text) {
-  const inline = (s) => esc(s).replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>").replace(/`([^`]+)`/g, "<code>$1</code>");
+const inline = (s) => esc(s).replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>").replace(/`([^`]+)`/g, "<code>$1</code>");
+function md(text, references = []) {
   const lines = String(text || "").replace(/\r/g, "").split("\n");
-  let html = "", depth = -1, para = [];
-  const flush = () => { if (para.length) { html += `<p>${para.map(inline).join("<br>")}</p>`; para = []; } };
+  let html = "", depth = -1, para = [], number = 0;
+  const flush = () => { if (para.length) { html += `<p>${para.join("</p><p>")}</p>`; para = []; } };
   const close = (to) => { while (depth > to) { html += "</li></ul>"; depth--; } };
   for (const raw of lines) {
+    const links = raw.trim() ? references[number++] || "" : "";
     const m = raw.match(/^(\s*)[-*•]\s+(.*)$/) || raw.match(/^(\s*)\d+[.)]\s+(.*)$/);
     if (m) {
       flush();
       const d = Math.min(Math.floor(m[1].replace(/\t/g, "  ").length / 2), 4);
       if (d > depth) { while (depth < d) { html += "<ul><li>"; depth++; } } else { close(d); html += "</li><li>"; }
-      html += inline(m[2]);
+      html += inline(m[2]) + links;
     } else if (!raw.trim()) { close(-1); flush(); }
-    else { close(-1); para.push(raw.trim()); }
+    else { close(-1); para.push(inline(raw.trim()) + links); }
   }
   close(-1); flush();
   return html;
+}
+
+function detailBody(format, lines, links) {
+  const items = lines.map(s => s.trim().replace(/^(?:[-*•]|\d+[.)])\s+/, ""));
+  if (format === "comparison" || format === "timeline") {
+    const rows = items.map(s => s.match(/^([^:]+?)\s*:\s+(.+)$/));
+    if (rows.every(Boolean)) {
+      if (format === "comparison") return `<table><tbody>${rows.map(([, subject, rule], i) =>
+        `<tr><th scope="row">${inline(subject)}</th><td>${inline(rule)}${links[i]}</td></tr>`).join("")}</tbody></table>`;
+      return `<ol class="timeline">${rows.map(([, when, action], i) =>
+        `<li><strong>${inline(when)}</strong><br>${inline(action)}${links[i]}</li>`).join("")}</ol>`;
+    }
+  }
+  if (format === "checklist" && lines.every(s => !/^\s/.test(s) && !s.endsWith(":")))
+    return `<ul class="checklist">${items.map((s, i) => `<li>${inline(s)}${links[i]}</li>`).join("")}</ul>`;
+  return md(lines.join("\n"), links);
 }
 
 // ---------- the law ----------
@@ -449,7 +626,7 @@ async function provision(id) {
 let opener = null, ticket = 0;
 const collapse = () => document.querySelectorAll('#thread [aria-expanded="true"]').forEach((b) => b.setAttribute("aria-expanded", "false"));
 function sheet(kicker, title, body) {
-  $("#sheet").innerHTML = `<header><div><span>${esc(kicker)}</span><button type="button" id="close">${T[lang].close}</button></div>${title ? `<h2>${esc(title)}</h2>` : ""}</header><div class="body">${body}</div>`;
+  $("#sheet").innerHTML = `<header><span>${esc(kicker)}</span><button type="button" id="close">${T[lang].close}<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M6 18 18 6"/></svg></button></header>${title ? `<h2>${esc(title)}</h2>` : ""}<div class="body">${body}</div>`;
   $("#close").addEventListener("click", closeLaw);
   $("#law").scrollTop = 0;
 }
@@ -499,7 +676,8 @@ async function showLaw(d, id, btn, quote, focus = true) {
   }).join("");
   sheet(name, (p.title || "").replace(/`$/, ""), `<div class="${numbered ? "" : "flat"}" lang="${esc(p.lang)}">${lost.map((x) => `<h3>${t.quoteIs}</h3><p class="extract">${esc(x)}</p>`).join("")}${parts}</div>${link}`);
   const at = $(`#sheet [data-id="${CSS.escape(id)}"]`), first = at?.querySelector("mark") || at;
-  if (first && !lost.length) $("#law").scrollTop = first.getBoundingClientRect().top - $("#sheet header").getBoundingClientRect().bottom - 26;
+  if (first && !lost.length && first.getBoundingClientRect().top > $("#law").getBoundingClientRect().top + $("#law").clientHeight * .45)
+    $("#law").scrollTop = first.getBoundingClientRect().top - $("#sheet header").getBoundingClientRect().bottom - 18;
 }
 
 // Everything the model was given for this answer, and the quotations the checker refused.
@@ -532,24 +710,31 @@ function answerMsg(d, retry) {
   const el = document.createElement("article"), l = esc(d.lang || lang);
   const chips = [];   // one per provision, whatever the number of quotations taken from it
   for (const c of cites) if (!chips.some((x) => x.ref === c.ref)) chips.push(c);
-  const chip = (id, ref, k = "") => `<button type="button" class="chip" aria-expanded="false" aria-controls="law" data-id="${esc(id)}" data-k="${k}">${esc(refName(ref))}</button>`;
+  const chip = (id, ref, k = "", number = 0) => {
+    const name = esc(refName(ref));
+    const label = number ? `aria-label="${number}: ${name}" title="${name}"` : "";
+    return `<button type="button" class="chip${number ? " cite" : ""}" ${label} aria-expanded="false" aria-controls="law" data-id="${esc(id)}" data-k="${k}">${number || name}</button>`;
+  };
   const extract = (x, k) => {
     const s = srcs.find((y) => x.chunk_id ? y.chunk_id === x.chunk_id : y.ref === x.ref && y.header === x.header);
     return `<p class="extract" lang="${l}">${esc(x.text)}</p>${s ? chip(s.chunk_id, x.ref, k) : `<b>${esc(refName(x.ref))}</b>`}`;
   };
   const lines = String(d.answer || "").split("\n").filter(x => x.trim());
-  const basis = (d.line_sources || []).map((labels, i) => {
-    const refs = [...new Set(cites.filter(c => labels.includes(c.label)).map(c => refName(c.ref)))];
-    return `<li>${esc(lines[i])}<br><b>${refs.map(esc).join(", ")}</b></li>`;
-  }).join("");
+  const references = (d.line_sources || []).map(labels =>
+    cites.map((c, i) => labels.includes(c.label) ? chip(c.chunk_id, c.ref, "", i + 1) : "").join(""));
+  const mapped = references.length === lines.length && references.every(Boolean);
+  const split = st === "verified" && !dates && d.coverage === "complete" && d.claim_check === "supported"
+    && lines.length > 1 && mapped && Object.hasOwn(t.formats, d.detail_format);
   el.innerHTML = `
+    <h2 class="answer-title"><svg class="brand" viewBox="0 0 32 32" aria-hidden="true"><use href="#book"/></svg>${split ? t.short : "Compliance Copilot"}</h2>
     ${d.standalone_question ? `<p class="side">${t.interp} ${esc(d.standalone_question)}</p>` : ""}
     ${(d.redactions || []).length ? `<p class="side">${t.redacted} <b>${d.redactions.map((c) => esc(t.cats[c] || c)).join(", ")}</b></p>` : ""}
     ${withheld ? `<p class="side bad"><b>${t.withheld}</b></p>` : (good && !dates) || ["about", "clarify", "off_topic"].includes(st) ? "" : `<p class="side${["error", "unverified"].includes(st) || dates ? " bad" : ""}"><b>${esc(t.status[st] || st)}.</b> ${st === "unavailable" && !d.extracts?.length ? "" : esc(verdict) + "."}</p>`}
     ${good && t.coverage[d.coverage] ? `<p class="side">${esc(t.coverage[d.coverage])}</p>` : ""}
-    <div class="md" lang="${l}">${md(d.answer)}</div>
-    ${cites.length ? `<details class="quotes"><summary>${t.quotes} (${cites.length})</summary>${cites.map(c => `<blockquote lang="${l}"><b>${esc(refName(c.ref))}</b>${esc(c.quote)}</blockquote>`).join("")}</details>` : ""}
-    ${basis ? `<details class="quotes"><summary>${t.basis}</summary><ol style="padding-left: 1.5em">${basis}</ol></details>` : ""}
+    <div class="md" lang="${l}">${md(split ? lines[0] : d.answer, mapped ? references : [])}</div>
+    ${split ? `<details class="quotes explanation"><summary>${t.formats[d.detail_format]}</summary>
+      <div class="md" lang="${l}">${detailBody(d.detail_format, lines.slice(1), references.slice(1))}</div></details>` : ""}
+    ${cites.length ? `<details class="quotes"><summary>${t.quotes} (${cites.length})</summary>${cites.map((c, i) => `<blockquote lang="${l}"><b>${i + 1}. ${esc(refName(c.ref))}</b>${esc(c.quote)}</blockquote>`).join("")}</details>` : ""}
     ${withheld && d.extracts?.length ? `<details class="quotes" open><summary>${t.evidence}</summary>${d.extracts.map(extract).join("")}</details>` : (d.extracts || []).map(extract).join("")}
     <div class="foot">${chips.map((c) => chip(c.chunk_id, c.ref)).join("")}${good && !dates ? `<span>${esc(verdict)}</span>` : ""}
       <div class="acts">${retry ? `<button type="button" class="retry">${t.retry}</button>` : ""}${srcs.length ? `<button type="button" class="read" aria-expanded="false" aria-controls="law">${t.read(srcs.length)}</button>` : ""}<button type="button" class="copy">${t.copy}</button></div></div>
@@ -557,12 +742,19 @@ function answerMsg(d, retry) {
     ${(d.law || []).length ? `<p class="asof">${d.law.map((x) => esc(lawLine(x))).join(" · ")}</p>` : ""}`;
   el.querySelectorAll(".chip").forEach((b) => b.addEventListener("click", () =>
     showLaw(d, b.dataset.id, b, b.dataset.k && d.extracts[b.dataset.k].text.replace(/\s*\[…\]$/, ""))));
+  el.querySelector(".explanation")?.addEventListener("toggle", ({currentTarget: section}) => {
+    if (section.open) section.scrollIntoView({block: "nearest"});
+    else if (section.contains(opener)) closeLaw();
+  });
   el.querySelector(".read")?.addEventListener("click", (e) => showRead(d, e.currentTarget));
   el.querySelector(".retry")?.addEventListener("click", retry);
-  el.querySelector(".copy").addEventListener("click", (e) => {
+  el.querySelector(".copy").addEventListener("click", async (e) => {
     const b = e.currentTarget;
-    navigator.clipboard?.writeText(`${d.answer}\n\n${cites.map((c) => `${refName(c.ref)}: « ${c.quote} »`).join("\n")}`.trim())
-      .then(() => { b.textContent = T[lang].copied; setTimeout(() => (b.textContent = T[lang].copy), 1500); }).catch(() => {});
+    try {
+      await navigator.clipboard.writeText(`${d.answer}\n\n${cites.map((c) => `${refName(c.ref)}: « ${c.quote} »`).join("\n")}`.trim());
+      b.textContent = t.copied;
+    } catch { b.textContent = t.copyError; }
+    setTimeout(() => { b.textContent = t.copy; }, 1800);
   });
   return el;
 }
@@ -574,7 +766,7 @@ function followUps(c) {
   const f = document.createElement("div");
   f.className = "pills follow"; f.setAttribute("role", "group"); f.setAttribute("aria-label", T[lang].followTitle);
   f.innerHTML = left.map((x) => `<button type="button">${esc(x)}</button>`).join("");
-  f.querySelectorAll("button").forEach((b) => b.addEventListener("click", () => ask(b.textContent)));
+  f.querySelectorAll("button").forEach((b) => b.addEventListener("click", () => fillDraft(b.textContent)));
   return f;
 }
 
@@ -591,6 +783,17 @@ function waiting() {
   return el;
 }
 
+// Keep unsent text in memory, separate from the history sent to the server.
+const drafts = new Map();
+function switchChat(id) {
+  if (q.value) drafts.set(current, q.value); else drafts.delete(current);
+  current = id;
+  q.value = drafts.get(id) || "";
+  closeLaw();
+  render(); save();
+  q.dispatchEvent(new Event("input"));
+  if (!touch()) q.focus({ preventScroll: true });
+}
 function renderMenu() {
   const box = $("#convs"), t = T[lang];
   box.innerHTML = convs.length ? "" : `<p class="note">${t.noConvs}</p>`;
@@ -600,10 +803,12 @@ function renderMenu() {
     row.innerHTML = `<button type="button" class="pick"></button><button type="button" class="del"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7L7 17"/></svg></button>`;
     row.querySelector(".pick").textContent = c.title || t.untitled;
     row.querySelector(".del").setAttribute("aria-label", `${t.del}: ${c.title || t.untitled}`);
-    row.querySelector(".pick").addEventListener("click", () => { current = c.id; save(); closeLaw(); render(); $("#menu").hidePopover(); });
+    row.querySelector(".pick").addEventListener("click", () => { $("#menu").hidePopover(); switchChat(c.id); });
     row.querySelector(".del").addEventListener("click", () => {
+      if (!confirm(t.remove)) return;
       convs = convs.filter((x) => x.id !== c.id);
-      if (current === c.id) { current = null; closeLaw(); render(); } else renderMenu();
+      if (current === c.id) { $("#menu").hidePopover(); switchChat(null); } else renderMenu();
+      drafts.delete(c.id);
       save();
     });
     box.appendChild(row);
@@ -614,17 +819,17 @@ function frame() {   // what depends on whether a conversation is open
   $("#home").hidden = !empty; $("#thread").hidden = empty; $("#new-chat").hidden = empty;
   const dock = $(".dock"), parent = empty ? $("#home") : $("#chat");
   if (dock.parentElement !== parent) {
-    parent.insertBefore(dock, empty ? $("#try-title") : null);
+    parent.insertBefore(dock, empty ? $(".examples-head") : null);
     grow();
   }
-  $("#q").placeholder = empty ? (narrow() ? t.placeholderShort : t.placeholder) : t.placeholderFollow;   // the long example wraps on a phone
+  $("#q").placeholder = empty ? t.placeholderShort : t.placeholderFollow;
   renderMenu();
 }
 function render() {
   const c = conv(), th = $("#thread");
   frame();
   th.innerHTML = "";
-  if (!c) return;
+  if (!c) { $("#scroll").scrollTop = 0; return; }
   c.thread.forEach((_, i) => th.appendChild(message(c, i)));
   if (busy === c.id) th.appendChild(waiting());
   const f = followUps(c); if (f) th.appendChild(f);
@@ -642,25 +847,50 @@ function docLinks() {
   for (const [id, doc, ref] of [["#doc-gdpr", "gdpr", "gdprRef"], ["#doc-aia", "aiact", "aiaRef"]]) {
     const x = LAW[doc];
     $(id).href = `https://eur-lex.europa.eu/legal-content/${lang.toUpperCase()}/TXT/?uri=CELEX:${x?.celex || CELEX[doc]}`;
+    $(id.replace("doc-", "link-")).href = $(id).href;
     $(`${id} span`).textContent = T[lang][ref] + (x?.as_of ? `, ${T[lang].consolidated(day(x.as_of))}` : "");
   }
 }
 
+function fillDraft(text) {
+  if (q.value.trim() && !Object.values(T).some(t => [...t.suggestions, ...t.followups].includes(q.value)) && !confirm(T[lang].replace)) return;
+  q.value = text;
+  q.dispatchEvent(new Event("input"));
+  q.focus();
+  q.setSelectionRange(text.length, text.length);
+  $("#form").scrollIntoView({ block: "nearest" });
+}
+const icons = [
+  "M12 2 4 5v6q0 7 8 11 8-4 8-11V5L12 2Zm0 6v4m0 4h.01",
+  "M6 4h12a3 3 0 0 1 3 3v8a3 3 0 0 1-3 3h-8l-6 4v-5q-1-1-1-3V7a3 3 0 0 1 3-3ZM8 9h8m-8 4h5",
+  "M16 21v-2a5 5 0 0 0-5-5H8a5 5 0 0 0-5 5v2M9.5 3a4 4 0 1 0 0 8 4 4 0 0 0 0-8Zm7 1a4 4 0 0 1 0 7m1 4q4 1 4 6",
+  "M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0ZM6 6l12 12",
+  "M3 6h18M9 6V3h6v3m-10 0 1 15h12l1-15m-9 4v7m4-7v7",
+  "M4 21V3h11l5 5v13H4ZM14 3v6h6M8 13h8m-8 4h5",
+  "M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Zm-9-5v5l4 2",
+  "M2 12Q12-4 22 12 12 28 2 12ZM15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z",
+];
+let exampleStart = 0;
+function examples() {
+  const list = T[lang].suggestions.slice(exampleStart, exampleStart + 4);
+  $("#examples").innerHTML = list.map((text, i) => `<button type="button">
+    <svg aria-hidden="true" viewBox="0 0 24 24"><path d="${icons[exampleStart + i]}"/></svg>
+    <span>${esc(text)}</span><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M19 19 5 5m0 12V5h12"/></svg></button>`).join("");
+  $("#examples").querySelectorAll("button").forEach((b, i) => b.addEventListener("click", () => fillDraft(list[i])));
+}
+$("#shuffle").addEventListener("click", () => { exampleStart = (exampleStart + 4) % T[lang].suggestions.length; examples(); });
+
 function setLang(l) {
+  const switching = document.activeElement.matches("[data-lang]");
   lang = l;
   document.documentElement.lang = l;
   const t = T[l];
   document.querySelectorAll("[data-i18n]").forEach((e) => (e.textContent = t[e.dataset.i18n]));
   document.querySelectorAll("[data-i18n-label]").forEach((e) => e.setAttribute("aria-label", t[e.dataset.i18nLabel]));
   document.querySelectorAll("[data-lang]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.lang === l)));
+  if (switching && matchMedia("(max-width: 440px)").matches) $(".languages [aria-pressed=false]").focus();
   docLinks();
-  $("#examples").innerHTML = t.suggestions.map(full => `<button type="button">${esc(full)}<svg aria-hidden="true" viewBox="0 0 24 24"><path d="M19 19 5 5m0 12V5h12"/></svg></button>`).join("");
-  $("#examples").querySelectorAll("button").forEach((b) => b.addEventListener("click", () => {
-    if (q.value.trim() && !t.suggestions.includes(q.value) && !confirm(t.replace)) return;
-    q.value = b.textContent;
-    q.dispatchEvent(new Event("input"));
-    q.focus();
-  }));
+  examples();
   setTheme(theme); closeLaw();
   render(); save();
 }
@@ -724,18 +954,22 @@ async function ask(text) {
     const b = [...th.querySelectorAll("article")].at(-1).querySelector(".chip");
     if (b) b.dataset.k ? b.click() : showLaw(data, b.dataset.id, b, "", false); else closeLaw();
   }
-  if (!touch()) q.focus({ preventScroll: true });   // on a phone, refocusing would open the keyboard over the answer
+  if (!touch() && document.activeElement === document.body) q.focus({ preventScroll: true });
 }
 
 // ---------- composer & chrome ----------
 const q = $("#q");
-function grow() { q.style.height = "auto"; q.style.height = Math.min(q.scrollHeight, 190) + "px"; }
+function grow() {
+  q.style.height = "auto"; q.style.height = Math.min(q.scrollHeight, 190) + "px";
+  $("#count").hidden = q.value.length < 1800;
+  $("#count").textContent = `${q.value.length}/2000`;
+}
 q.addEventListener("input", () => {
   grow(); $("#send").disabled = !!busy || q.value.trim().length < 2;
 });
 q.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); $("#form").requestSubmit(); } });
-$("#form").addEventListener("submit", (e) => { e.preventDefault(); if (busy || q.value.trim().length < 2) return; const v = q.value; q.value = ""; grow(); if (touch()) q.blur(); ask(v); });
-$("#new-chat").addEventListener("click", () => { current = null; save(); closeLaw(); render(); q.dispatchEvent(new Event("input")); if (!touch()) q.focus(); });
+$("#form").addEventListener("submit", (e) => { e.preventDefault(); if (busy || q.value.trim().length < 2) return; const v = q.value; drafts.delete(current); q.value = ""; grow(); if (touch()) q.blur(); ask(v); });
+$("#new-chat").addEventListener("click", () => switchChat(null));
 $("#theme").addEventListener("click", () => setTheme(THEMES[(THEMES.indexOf(theme) + 1) % THEMES.length]));
 document.querySelectorAll("[data-lang]").forEach((b) => b.addEventListener("click", () => { if (b.dataset.lang !== lang) setLang(b.dataset.lang); }));
 $("#scrim").addEventListener("click", closeLaw);
@@ -745,7 +979,6 @@ matchMedia("(max-width: 860px)").addEventListener("change", () => { $("#chat").i
 try { theme = localStorage.getItem(THEME) || "auto"; } catch (_) {}
 setLang(load() || (navigator.language?.startsWith("fr") ? "fr" : "en"));
 fetch("/api/health").then((r) => r.json()).then((h) => { for (const x of h.law || []) LAW[x.doc] = x; docLinks(); }).catch(() => {});
-if (!touch()) q.focus();
 </script>
 </body>
 </html>

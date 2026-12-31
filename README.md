@@ -6,14 +6,12 @@
 [![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 
 EU Compliance Copilot is a web app that answers questions about the GDPR and the EU AI Act
-in English and French. Select a citation to see the passage it refers to in the official text.
+in English and French. Select a numbered citation to see the passage it refers to in the official text.
 
 [Try the live demo](https://copilot-api.ashyisland-fb3eded8.italynorth.azurecontainerapps.io/) ·
 [Follow an answer through RAG](#rag-walkthrough) ·
 [Run locally](#getting-started) ·
 [Explore the API](#api)
-
-The screenshots preview the redesigned interface. The live demo still uses the earlier layout.
 
 ![EU Compliance Copilot home page in dark mode, with a question box and four example questions about EU law.](docs/screenshots/home-dark.png)
 
@@ -21,9 +19,9 @@ The screenshots preview the redesigned interface. The live demo still uses the e
 
 ## Features
 
-- **Short answers (preview).** Read the main point first, then expand the explanation, timeline,
-  checklist or comparison. The preview keeps the full answer visible if the short version
-  fails a check for missing conditions or exceptions.
+- **Short answers.** Read the main point first, then expand the explanation, timeline, checklist
+  or comparison. The app keeps the full answer visible if its checks find that the short version
+  leaves out an important condition or exception.
 - **Official sources.** Read the law alongside the answer or open it on EUR-Lex. The app shows
   which version it used and flags conflicting dates for the AI Act provisions it recognises.
 - **Follow-up questions.** Edit a suggested question or write your own. The app uses the conversation
@@ -61,8 +59,9 @@ Azure can take about 35 seconds to start it again.
 
 > Under GDPR can a company keep profiling me for direct marketing after I object?
 
-The screenshot above shows a [recorded v15 answer](results/evals/scorecard.jsonl#L51) in
-the redesigned interface. Follow the retrieval-augmented generation (RAG) process from the
+The [short-answer screenshot](docs/screenshots/short-answer-dark.png) shows a
+[recorded v15 answer](results/evals/scorecard.jsonl#L51) in the current interface.
+Follow the retrieval-augmented generation (RAG) process from the
 [21 passages in the API response](docs/rag-sources.json) to the two citations in the first sentence.
 
 <details>
@@ -109,6 +108,10 @@ The [v15 message builder](https://github.com/Deimos2002/eu-compliance-copilot/bl
 combines the instructions, numbered passages and question. The server uses the labels the
 model returns to look up the exact wording of each quotation.
 
+The [current answer prompt](copilot/answer.py#L106-L125) asks for the main point first.
+The [current review prompt](copilot/claims.py#L18-L39) asks whether that line can stand
+alone before the app lets readers expand the rest.
+
 </details>
 
 <details>
@@ -122,7 +125,7 @@ what the controller must stop doing. The first sentence needs both paragraphs.
 
 The reviewer checks every line against the cited passages and the surrounding law.
 Here's how the five lines of the [expanded answer](docs/screenshots/expanded-answer.png)
-map to the numbered buttons in the preview.
+map to the numbered buttons in the app.
 
 | Answer line | Source labels | Citation buttons |
 |---|---|---|
@@ -333,8 +336,10 @@ You can fetch the full article using the passage ID
 - `claim_check` records the review verdict. `coverage` can be `complete`, `partial` or `conditional`.
   Each entry in `line_sources` refers to a non-empty answer line in order. Match its labels to
   `citations` to inspect the official wording. `sources` lists the retrieved passages.
-- `answer` contains the full text. The short answer and expanded view in the screenshots
-  show different parts of the same recorded response.
+- `answer` contains the full text. When `detail_format` is `details`, `checklist`, `timeline`
+  or `comparison`, the first non-empty line passed review as a standalone answer. The client
+  can show that line first and let readers expand the rest. If `detail_format` is missing
+  or `null`, show the full answer.
 - `law` identifies the regulation versions. `date_issues` reports conflicting AI Act dates.
   `grounding_issue` can flag missing support for a named regulation, reliance on recitals alone or
   an uncited provision. `extracts` can supply evidence when the answer is withheld.

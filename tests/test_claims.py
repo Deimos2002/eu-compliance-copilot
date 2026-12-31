@@ -176,6 +176,81 @@ def test_line_check_uses_complete_source_and_retains_labels():
     assert result.status == "verified" and result.line_sources == [["S1"], ["S1"]]
     assert result.usage["review"]["model"] == reviewer.model
     assert QUOTE in reviewer.calls[0][1]["content"]
+    assert result.detail_format is None
+
+
+@pytest.mark.parametrize("layout", ["details", "timeline", "checklist", "comparison", "unknown", ["details"], None])
+def test_only_reviewer_can_enable_details(layout):
+    text = "Document the breach.\n\n- Record the facts."
+    model = FakeLLM(lambda _: json.dumps({"answer": text, "status": "answered", "sources": ["S1"],
+                                         "detail_format": "timeline"}))
+
+    def review(messages):
+        body = json.loads(messages[-1]["content"])
+        assert body["lines"] == {"L1": "Document the breach.", "L2": "- Record the facts."}
+        return json.dumps({"verdict": "supported", "coverage": "complete", "detail_format": layout,
+                           "sources": {"L2": ["S1"], "L1": ["S1"]}})
+
+    reviewer = FakeLLM(review)
+    result = answer_question("Document a breach?", index=BM25Index([CHUNK]), llm=model, reviewer=reviewer)
+    assert len(model.calls) == len(reviewer.calls) == 1
+    assert result.answer == text and result.line_sources == [["S1"], ["S1"]]
+    assert result.to_dict()["detail_format"] == (layout if layout in ("details", "timeline", "checklist", "comparison") else None)
+
+
+@pytest.mark.parametrize("coverage", ["partial", "conditional"])
+def test_review_cannot_hide_a_coverage_warning_or_question(coverage):
+    result = ask(FakeLLM(lambda _: json.dumps({"verdict": "supported", "coverage": coverage, "detail_format": "details",
+                                              "sources": {"L1": ["S1"], "L2": ["S1"]}})))
+    assert result.coverage == coverage and result.detail_format is None
+
+
+@pytest.mark.parametrize("text,expected", [
+    ("Document the breach.", None),
+    ("Yes.\nDocument the breach.", None),
+    ("The controller must notify the authority within 72 hours.\nThis does not apply if risk is unlikely.", None),
+    ("Notify the authority.\nThe deadline is 72 hours unless risk is unlikely.", None),
+    ("The rule applies.\nIt applies from 2 August 2026.", None),
+    ("File the form.\nYou have six weeks.", None),
+    ("Le délégué peut exercer d’autres missions.\nElles ne doivent pas entraîner de conflit d’intérêts.", None),
+    ("Apply the rule.\nAn exception applies to courts.", None),
+    ("Oui.\nLa prolongation doit être motivée dans un délai d’un mois.", None),
+    ("Yes, the controller can extend the deadline by two months if necessary given the complexity and number of requests."
+     "\nExplain the extension within one month of receipt.", None),
+    ("Le délai est d’un mois. Expliquez les motifs de la prolongation de deux mois dans le premier mois."
+     "\nCette prolongation doit être nécessaire compte tenu de la complexité et du nombre de demandes.", None),
+    ("Le délai est d’un mois après réception. Une prolongation de deux mois est possible si nécessaire, selon la "
+     "complexité et le nombre de demandes. Expliquez les motifs au cours du premier mois."
+     "\nÀ réception : le délai commence.", "timeline"),
+])
+def test_lead_cannot_rely_on_hidden_qualifications(text, expected):
+    # Simulate an overconfident reviewer. Only the presentation should change.
+    article = "GDPR Art. 12" if "mois" in text or "months" in text else "GDPR Art. 33"
+    chunk = CHUNK | {"article_ref": article}
+    res = AnswerResult("What should the controller do?", "fr" if "mois" in text else "en", "verified", text,
+                       sources=[{"label": "S1", "chunk_id": chunk["chunk_id"]}],
+                       citations=[{"label": "S1", "quote": QUOTE, "ref": article}])
+    groups = {f"L{i}": ["S1"] for i in range(1, len(text.splitlines()) + 1)}
+    review = {"verdict": "supported", "coverage": "complete", "detail_format": "timeline", "sources": groups}
+    screen(res, {chunk["chunk_id"]: chunk}, FakeLLM(lambda _: json.dumps(review)))
+    assert res.claim_check == "supported" and res.answer == text and res.detail_format == expected
+
+
+@pytest.mark.parametrize("lang,question,lead,detail", [
+    ("en", "May the controller make it harder to withdraw consent?", "You can withdraw consent at any time.",
+     "Withdrawal must be as easy as giving consent."),
+    ("fr", "Le retrait du consentement peut-il être plus difficile ?", "Vous pouvez retirer votre consentement à tout moment.",
+     "Le retrait doit être aussi simple que le consentement."),
+])
+def test_withdrawal_condition_in_details_stays_visible(lang, question, lead, detail):
+    text = f"{lead}\n{detail}"
+    chunk = CHUNK | {"chunk_id": f"gdpr.{lang}.art7.3", "lang": lang, "article_ref": "GDPR Art. 7",
+                     "ref": "GDPR Art. 7(3)", "paragraph": 3, "text": text}
+    model = FakeLLM(lambda _: json.dumps({"answer": text, "status": "answered", "sources": ["S1"]}))
+    reviewer = FakeLLM(lambda _: '{"verdict":"supported","coverage":"complete","detail_format":"details",'
+                                '"sources":{"L1":["S1"],"L2":["S1"]}}')
+    result = answer_question(question, index=BM25Index([chunk]), lang=lang, llm=model, reviewer=reviewer)
+    assert result.claim_check == "supported" and result.answer == text and result.detail_format is None
 
 
 @pytest.mark.parametrize("groups", [
@@ -186,13 +261,13 @@ def test_review_must_map_every_numbered_line(groups):
     def review(messages):
         body = json.loads(messages[-1]["content"])
         assert body["lines"] == {"L1": "Document the breach.", "L2": "Record the facts."}
-        return json.dumps({"verdict": "supported", "coverage": "complete", "sources": groups})
+        return json.dumps({"verdict": "supported", "coverage": "complete", "sources": groups, "detail_format": "details"})
 
     res = ask(FakeLLM(review))
     if groups == {"L1": ["S1"], "L2": ["S1"]}:
         assert res.status == "verified" and res.line_sources == [["S1"], ["S1"]]
     else:
-        assert res.status == "unverified" and not res.coverage and not res.line_sources
+        assert res.status == "unverified" and not res.coverage and not res.line_sources and res.detail_format is None
 
 
 @pytest.mark.parametrize("marks", ["«»", "“”", '""', "‘’", "''"])

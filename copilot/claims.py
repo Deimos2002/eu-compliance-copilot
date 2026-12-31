@@ -30,7 +30,13 @@ Compare the controlling paragraph with the answer for omitted qualifications, ev
 Do not treat a duty to take measures as a guaranteed outcome. Check extra statements as strictly as the answer.
 Use coverage "partial" if only a separable part can be answered and the gap is stated, or "conditional"
 if the answer gives conditional guidance and asks for a decisive fact. Reject irrelevant generic answers.
-If a line lacks support from cited passages, reject the answer."""
+If a line lacks support from cited passages, reject the answer.
+Only for complete, multi-line answers, also assess L1 ALONE against its own cited passages. If it answers
+the question independently, including all decisive conditions, exceptions, deadlines, triggers and notices,
+and later lines only elaborate, add "detail_format" to the supported verdict: "checklist" for action items,
+"timeline" for chronological steps, "comparison" for Subject: rule rows, or "details" for other explanations.
+Otherwise omit this field to keep everything visible. Never hide a qualification or a requested answer.
+Always review and map every line, including details."""
 
 REPLACE = """
 When rejecting a draft, if the supplied law is sufficient, include a complete corrected answer in the
@@ -230,6 +236,39 @@ def _labels(groups: list[list[str]]) -> list[str]:
     return list(dict.fromkeys(k for g in groups for k in g))
 
 
+_PERIOD = re.compile(r"\b(\d+|one|two|three|six|twelve|un|une|deux|trois|douze)[ -]"
+                     r"(?:(?:further|additional) )?(weeks?|months?|years?|semaines?|mois|ans?|annees?)\b")
+
+
+def _standalone_lead(question: str, lines: list[str], refs: set[str], retrieved: set[str], lead_refs: set[str]) -> bool:
+    """Keep the full answer visible if a later line supplies a missing qualification or deadline."""
+    lead = lines[0].strip()
+    first, rest = fold(lead), fold("\n".join(lines[1:]))
+    if (lead.endswith(":") or re.fullmatch(r"(yes|no|oui|non)[.!]?", first)
+            or issue(question, lead, refs) or _missing_qualification(fold(question), first, refs)
+            or qualifications(question, retrieved, lead, lead_refs)):
+        return False
+    if set(dates.find_dates(rest)) - set(dates.find_dates(first)):
+        return False
+    if any(set(pattern.findall(rest)) - set(pattern.findall(first)) for pattern in (_TIME, _PERIOD)):
+        return False
+    if re.search(r"\b(?:except\w*|unless|only if|provided that|sauf|a moins que|a condition que|derogation|conflict|conflit)\b", rest):
+        return False
+    if re.search(r"\b(?:and (?:who|when|what|how|where|why)|et (?:qui|quand|comment|pourquoi|a|de))\b", fold(question)):
+        return False
+    if "AI Act Art. 4" in refs and re.search(r"other persons|autres personnes", rest):
+        return False
+    if "GDPR Art. 7" in refs and re.search(r"withdraw|retrait|retir", first):
+        ease = r"\b(?:easy|easily|harder|difficult\w*|simple\w*|facil\w*)\b"
+        if re.search(ease, rest) and not re.search(ease, first):
+            return False
+    if "GDPR Art. 12" in refs and re.search(r"extend|extension|prolong|prorog", first + "\n" + rest):
+        return all(re.search(term, first) for term in (
+            r"\b(?:one|first|un|premier|1)[ -](?:month|mois)\b", r"reason|explain|raison|motif|expliqu",
+            r"necess|needed|besoin", r"complex", r"number|nombre|volume"))
+    return True
+
+
 def _review(res: AnswerResult, llm: LLM, law: dict[str, str], feedback: Feedback | None) -> str:
     lines = [line.strip() for line in res.answer.splitlines() if line.strip()]
     numbered = {f"L{i}": line for i, line in enumerate(lines, 1)}
@@ -282,6 +321,10 @@ def _review(res: AnswerResult, llm: LLM, law: dict[str, str], feedback: Feedback
         return "incomplete"
     res.line_sources = groups
     res.coverage = data.get("coverage", "partial") if res.status == "verified" else "partial"
+    layout = data.get("detail_format")
+    if (res.coverage == "complete" and len(lines) > 1
+            and layout in ("details", "checklist", "timeline", "comparison")):
+        res.detail_format = layout
     return "supported"
 
 
@@ -324,6 +367,7 @@ def fallback_passages(question: str, chunks: list[dict]) -> list[dict]:
 
 
 def screen(res: AnswerResult, by_id: dict, reviewer: LLM | None, feedback: Feedback | None = None) -> None:
+    res.detail_format = None
     chunks = {s["label"]: by_id[s["chunk_id"]] for s in res.sources if s["chunk_id"] in by_id}
     if feedback is not None:
         feedback.cited = frozenset(c["label"] for c in res.citations)
@@ -374,6 +418,10 @@ def screen(res: AnswerResult, by_id: dict, reviewer: LLM | None, feedback: Feedb
                     problem = "unsupported"
                     break
                 group.extend(dates.schedule_sources(line, group, quoted, res.lang) or [])
+            if res.detail_format and problem == "supported":
+                lead_refs = {quoted[k].get("article_ref") or quoted[k]["ref"].split("(")[0] for k in res.line_sources[0]}
+                if not _standalone_lead(question, lines, refs, retrieved, lead_refs):
+                    res.detail_format = None
     res.claim_check = problem
     if not problem or problem == "supported":
         return
@@ -383,6 +431,7 @@ def screen(res: AnswerResult, by_id: dict, reviewer: LLM | None, feedback: Feedb
     res.citations = []
     res.coverage = None
     res.line_sources = []
+    res.detail_format = None
     res.rejected = []
     res.grounding_issue = None
     res.uncited = []
