@@ -109,7 +109,7 @@ def main() -> None:
         "split": args.split,
         "k": args.k,
         "retriever": args.retriever,
-        "pipeline_version": (f"{args.retriever}-review-passages-v12" if args.mode == "rag" else
+        "pipeline_version": (f"{args.retriever}-review-passages-v13" if args.mode == "rag" else
                              "dify-app" if args.mode == "dify" else PIPELINE_VERSION.format(retriever=args.retriever)),
         "dataset": args.dataset,
         "dataset_hash": dataset.dataset_hash(args.dataset),

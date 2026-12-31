@@ -76,10 +76,36 @@ MESSAGES = {
         "Je n’ai pas pu vérifier toutes les conditions. Voici les passages que j’ai pu retrouver."),
 }
 
-_DEATH = r"\b(?:death|dies|died|fatality|deces|mort|decede)\b"
+_DEATH = r"\b(?:death|dies|died|fatality|fatal incident|deces|mort|meurt|decedee?|incident mortel)\b"
 _URGENT = r"widespread infringement|infraction de grande ampleur|violation a grande echelle|infrastructure"
 _TIME = re.compile(r"\b(\d+|one|two|ten|twelve|fifteen|un|deux|dix|douze|quinze)[ -]?(days?|jours?|h|hours?|heures?)\b")
 _DAYS = {"two": "2", "deux": "2", "ten": "10", "dix": "10", "fifteen": "15", "quinze": "15"}
+
+
+def _missing_qualification(q: str, a: str, refs: set[str]) -> str:
+    """Targeted repair instructions for omissions seen even after a supported review."""
+    if ("AI Act Art. 73" in refs and re.search(_DEATH, q)
+            and re.search(r"\bwhen\b|deadline|delai|quand|how (?:soon|quickly|long)", q)
+            and not re.search(_URGENT, q)):
+        # Mentioning the deployer only in the ten-day awareness clause misses the immediate trigger.
+        limit = r"\b(?:10|ten|dix)[ -]?(?:days?|jours?)\b"
+        trigger = any(
+            all(re.search(p, clause) for p in (r"provider|fournisseur", r"deploy", r"establish|etabli",
+                                               r"suspect|soupcon", r"causal", r"immediat"))
+            for clause in re.split(limit + r"|[.;\n]", a))
+        if not trigger or not re.search(limit, a) or not re.search(r"awar|connaissance", a):
+            return ("Art. 73(4): state together that the provider reports immediately when the provider OR deployer "
+                    "establishes or suspects causality. Give the 10-day limit from provider or applicable deployer "
+                    "awareness. Include the two scope restrictions in 73(9)-(10) and Art. 3(49)(c).")
+        if (not re.search(r"medical|device|dispositif|equivalent|annex", q)
+                and not all(re.search(p, a) for p in (r"equivalent", r"device|dispositif", r"fundamental rights|droits fondamentaux"))):
+            return "Explain both Art. 73(9)-(10) limits to Art. 3(49)(c) incidents and the special recipient in (10)."
+    if hiring_classification(q) and refs.intersection({"AI Act Art. 6", "AI Act Annex III"}):
+        if re.search(r"patterns?|constantes?|ecarts?", a) and not re.search(
+                r"human (?:review|oversight)|(?:examen|controle|reexamen) humain", a):
+            return ("Art. 6(3)(c): preserve the qualification about proper human review when explaining "
+                    "replacement or influence of the previous human assessment. Include the profiling override.")
+    return ""
 
 
 def _wrong_limit(q: str, a: str) -> bool:
@@ -142,6 +168,13 @@ def issue(question: str, answer: str, refs: set[str]) -> str | None:
     return None
 
 
+def _unique_fields(pairs: list[tuple[str, object]]) -> dict:
+    data = dict(pairs)
+    if len(data) != len(pairs):
+        raise ValueError("Duplicate review field")
+    return data
+
+
 def _line_groups(groups: object, lines: list[str], law: dict[str, str]) -> list[list[str]]:
     """Keep the original order and reject the entire mapping if any line or source is missing."""
     if isinstance(groups, dict):
@@ -172,7 +205,7 @@ def _review(res: AnswerResult, llm: LLM, law: dict[str, str], feedback: Feedback
                              {"role": "user", "content": json.dumps(payload, ensure_ascii=False, separators=(",", ":"))}], max_tokens=1800)
         res.usage["review"] = {"model": comp.model, "input_tokens": comp.input_tokens, "output_tokens": comp.output_tokens,
                                "latency_s": comp.latency_s, "cached": comp.cached}
-        data = json.loads(comp.text)
+        data = json.loads(comp.text, object_pairs_hook=_unique_fields)
     except BudgetExhausted:
         res.error_kind = "budget"
         return "budget"
@@ -196,7 +229,10 @@ def _review(res: AnswerResult, llm: LLM, law: dict[str, str], feedback: Feedback
                             and all(isinstance(k, str) and k in law for k in ids)):
                         feedback.replacement = {"answer": proposed["answer"], "sources": ids, "status": "answered"}
         return data["verdict"]
-    groups = _line_groups(data.get("sources"), lines, law)
+    # Positional lists can be flattened for a proposed draft but cannot certify line identities.
+    if not isinstance(data.get("sources"), dict):
+        return "unavailable"
+    groups = _line_groups(data["sources"], lines, law)
     if (data.get("verdict") != "supported" or not groups
             or data.get("coverage", "partial") not in ("complete", "partial", "conditional")):
         return "unavailable"
@@ -213,10 +249,11 @@ def _review(res: AnswerResult, llm: LLM, law: dict[str, str], feedback: Feedback
 
 def hiring_classification(q: str) -> bool:
     return bool(re.search(r"candidat|applicant|recruit|recrut|\bcvs?\b|resumes?\b", q)
-                and re.search(r"high.risk|haut risque", q))
+                and re.search(r"high.risk|haut risque", q)
+                and not re.search(r"loan|housing|logement|universit|admission|school|education|insurance|assurance|immigration|credit", q))
 
 
-_INLINE_QUOTE = re.compile(r'«([^»]+)»|“([^”]+)”|"([^"]+)"')
+_INLINE_QUOTE = re.compile(r"""«([^»]+)»|“([^”]+)”|"([^"]+)"|‘((?:[^’]|’(?=\w))+)’|(?<!\w)'((?:[^']|'(?=\w))+)'(?!\w)""")
 
 
 def _unmatched_quote(text: str, citations: list[dict]) -> bool:
@@ -224,7 +261,7 @@ def _unmatched_quote(text: str, citations: list[dict]) -> bool:
     for match in _INLINE_QUOTE.finditer(text):
         raw = match[match.lastindex or 0]
         quote = normalize(raw)
-        if len(raw.splitlines()) > 1 or not any(quote in normalize(c.get("quote", "")) for c in citations):
+        if len(match[0].splitlines()) > 1 or not any(quote in normalize(c.get("quote", "")) for c in citations):
             return True
     return False
 
@@ -236,7 +273,8 @@ def fallback_passages(question: str, chunks: list[dict]) -> list[dict]:
     if re.search(_DEATH, q) and re.search(r"incident", q):
         targets = ["AI Act Art. 73(4)", "AI Act Art. 73(1)", "AI Act Art. 73(5)", "AI Act Art. 73(9)", "AI Act Art. 73(10)"]
     elif hiring_classification(q):
-        targets = ["AI Act Annex III", "AI Act Art. 6(2)", "AI Act Art. 6(3)", "AI Act Art. 6(4)"]
+        targets = ["AI Act Annex III", "AI Act Art. 6(2)", "AI Act Art. 6(3)", "AI Act Art. 6(4)",
+                   "AI Act Art. 49(2)", "AI Act Art. 113"]
     elif re.search(r"withdraw|retir|revoqu", q) and "consent" in q:
         targets = ["GDPR Art. 7(3)"]
     elif re.search(r"portabilit|directly to another controller|directement.*responsable", q):
@@ -253,7 +291,12 @@ def screen(res: AnswerResult, by_id: dict, reviewer: LLM | None, feedback: Feedb
         feedback.cited = frozenset(c["label"] for c in res.citations)
     refs = {chunks[c["label"]].get("article_ref") or c["ref"].split("(")[0]
             for c in res.citations if c["label"] in chunks}
-    problem = issue(res.standalone_question or res.question, res.answer, refs)
+    question = res.standalone_question or res.question
+    problem = issue(question, res.answer, refs)
+    if not problem and reviewer is not None and (fix := _missing_qualification(fold(question), fold(res.answer), refs)):
+        problem = "incomplete"
+        if feedback is not None:
+            feedback.fix = fix
     if not problem and reviewer is None:
         return
     # Include neighbouring paragraphs even when only a short fragment was quoted.

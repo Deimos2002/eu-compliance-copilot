@@ -566,10 +566,10 @@ def _hiring_sources(question: str, lang: str, by_id: dict) -> list[Hit]:
     q = fold(question)
     if (len(q) >= 120 or not claims.hiring_classification(q) or q.count("?") > 1
             or re.search(r"obligation|duties|gdpr|rgpd|employer|employeur|deplo|fournisseur|provider|"
-                         r"\bart(?:icle)?\b|annex|legacy|before|avant|medical|biomet|credit|prohibit|interdit|"
+                         r"\bart(?:icle)?\b|annex|legacy|before|avant|medical|biomet|prohibit|interdit|"
                          r"assessment|analyse d.impact|sanction|fine|\b(?:and|et|or|ou|also|aussi)\b", q)):
         return []
-    needed = {"AI Act Art. 6(2)", "AI Act Art. 6(3)", "AI Act Art. 6(4)", DATES_ARTICLE}
+    needed = {"AI Act Art. 6(2)", "AI Act Art. 6(3)", "AI Act Art. 6(4)", "AI Act Art. 49(2)", DATES_ARTICLE}
     focused = [c for c in by_id.values() if c["lang"] == lang and (
         c["ref"] in needed or (c["ref"] == "AI Act Annex III" and re.search(r"recru", c["text"], re.I)))]
     if {c["ref"] for c in focused} != needed | {"AI Act Annex III"}:
@@ -701,16 +701,19 @@ def _answer_question(question: str, *, index, llm: LLM, lang: str | None, k: int
             return decline("off_topic")
         if standalone != question:
             res.standalone_question = standalone
-    if reviewed and not turns and full_articles and (guide := guides.draft(question, lang, getattr(index, "by_id", {}))):
-        hits, data = guide
-        _, labels = _set_sources(res, hits)
-        res.usage = {"guide": True, "input_tokens": 0, "output_tokens": 0, "latency_s": 0.0, "cached": False}
-        return _validate(res, data, labels, "", llm, helper)
+    hiring: list[Hit] = []
+    if reviewed and not turns and full_articles:
+        by_id = getattr(index, "by_id", {})
+        hiring = _hiring_sources(standalone, lang, by_id)
+        guide = guides.hiring_draft(standalone, lang, hiring) if hiring else guides.draft(question, lang, by_id)
+        if guide:
+            hits, data = guide
+            _, labels = _set_sources(res, hits)
+            res.usage = {"guide": True, "input_tokens": 0, "output_tokens": 0, "latency_s": 0.0, "cached": False}
+            return _validate(res, data, labels, "", llm, helper)
     # Redaction placeholders and "my name is" preambles are noise for retrieval; the LLM still sees them.
     search_query = re.sub(r"\[(?:NAME|EMAIL|PHONE|IBAN|NIR|CARD|IP)\]|\b(?:my name is|je m['’]appelle)\b", " ", standalone, flags=re.I)
     with telemetry.span("copilot.retrieve", **{"copilot.k": k}) as rs:
-        hiring = (_hiring_sources(standalone, lang, getattr(index, "by_id", {}))
-                  if reviewed and full_articles and not turns else [])
         picking = not hiring and full_articles and bool(getattr(index, "by_id", None))
         ranking = None
         try:
@@ -753,12 +756,17 @@ def _answer_question(question: str, *, index, llm: LLM, lang: str | None, k: int
         extra += "- Art. 22: state both effects thresholds, sole automation, exceptions and applicable safeguards, including for authorising laws and sensitive data.\n"
     if "GDPR Art. 28" in refs and re.search(r"contrac|contrat|agreement", standalone, re.I):
         extra += "- For processor contract terms include controller rights and obligations, objection to changes under general authorisation, and limits on prior notice of legally required processing.\n"
+    if "GDPR Art. 20" in refs and re.search(r"portabilit|directly to another controller|directement.*responsable", fold(standalone)):
+        extra += "- For portability keep data provided by the person, automation AND (consent OR contract), direct transfer where feasible, others' rights, public task/authority limits and the effect on erasure. Avoid digressions into lawful bases.\n"
+    if "AI Act Art. 4" in refs and re.search(r"literacy|maitrise", fold(standalone)):
+        extra += "- Attribute the 2025 date to the chapter's application, never to the amended wording of Article 4.\n"
     if "AI Act Art. 73" in refs:
         extra += "- Art. 73: one line per applicable deadline. For a specific event give its clock, trigger and limit, including any relevant scope limits in paragraphs 9–10. For a general question cover all events including Art. 3(49)(b), scope limits and the required follow-up to an incomplete initial report.\n"
+        extra += "- For death, identify both actors in the immediate causal trigger separately from the awareness deadline. Explain both restricted regimes and Art. 3(49)(c).\n"
     if "AI Act Annex III" in refs:
-        extra += "- Under Art. 6(3) explain the no-significant-risk threshold, what each relevant exception requires and the profiling override. No source notes in prose.\n"
+        extra += "- Under Art. 6(3) preserve the no-significant-risk threshold, profiling override and conditions, including proper human review in (c). For a provider relying on it include documentation, supply on request and registration under Arts. 6(4) and 49(2) where available.\n"
         if hiring:
-            extra += ("- Answer the general classification question in under 170 words. Include Article 6(4) if relying on the derogation. "
+            extra += ("- Answer the classification question concisely. "
                       "No material influence is an example of no significant risk, not an additional independent test. "
                       "Do not equate ranking with profiling. Give the Annex III date once using Article 113(c)(i).\n")
     to_check = linked_targets(hits, standalone, check_only=True) if own else set()

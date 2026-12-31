@@ -4,7 +4,7 @@ import pytest
 
 from copilot import guides
 from copilot.answer import AnswerResult, answer_question, with_linked_provisions, without_bracket_refs
-from copilot.claims import fallback_passages, issue, screen
+from copilot.claims import Feedback, fallback_passages, issue, screen
 from copilot.config import CHUNKS, EVAL_DIR
 from copilot.llm import BudgetExhausted, FakeLLM, LLMError
 from copilot.retrieval import BM25Index, Hit
@@ -103,7 +103,7 @@ def ask(reviewer):
 
 
 def test_line_check_uses_complete_source_and_retains_labels():
-    reviewer = FakeLLM(lambda _: '{"verdict":"supported","sources":[["S1"],["S1"]]}')
+    reviewer = FakeLLM(lambda _: '{"verdict":"supported","sources":{"L1":["S1"],"L2":["S1"]}}')
     result = ask(reviewer)
     assert result.status == "verified" and result.line_sources == [["S1"], ["S1"]]
     assert result.usage["review"]["model"] == reviewer.model
@@ -127,7 +127,7 @@ def test_review_must_map_every_numbered_line(groups):
         assert res.status == "unverified" and not res.coverage and not res.line_sources
 
 
-@pytest.mark.parametrize("marks", ["«»", "“”", '""'])
+@pytest.mark.parametrize("marks", ["«»", "“”", '""', "‘’", "''"])
 def test_inline_paraphrase_cannot_be_passed_off_as_a_quotation(marks):
     false = f"{marks[0]}The controller shall ignore any personal data breaches{marks[1]}"
     model = FakeLLM(lambda _: json.dumps({"status": "answered", "answer": false, "sources": ["S1"]}))
@@ -151,9 +151,9 @@ def test_short_or_multiline_quote_cannot_escape_line_checks(quote):
 
 
 @pytest.mark.parametrize("reply", ['{"verdict":"unsupported"}', '{"verdict":"incomplete"}', "invalid", "[]",
-                                   '{"verdict":"supported","sources":[[{}],["S1"]]}',
-                                   '{"verdict":"supported","sources":[["S1"]]}',
-                                   '{"verdict":"supported","sources":[["S1"],["S8"]]}', None])
+                                   '{"verdict":"supported","sources":{"L1":[{}],"L2":["S1"]}}',
+                                   '{"verdict":"supported","sources":{"L1":["S8"],"L1":["S1"],"L2":["S1"]}}',
+                                   '{"verdict":"supported","sources":[["S1"],["S1"]]}', None])
 def test_review_failure_withholds_claim_and_shows_law(reply):
     def respond(_):
         if reply is None:
@@ -184,7 +184,7 @@ def test_one_repair_has_to_pass_both_checks(outcome):
         if "Suspect first" in messages[-1]["content"] or outcome == "rejected":
             return '{"verdict":"incomplete","fix":"missing actor"}'
         return json.dumps({"verdict": "supported", "coverage": "complete" if outcome == "bad_label" else outcome,
-                           "sources": [["S2" if outcome == "bad_label" else "S1"]]})
+                           "sources": {"L1": ["S2" if outcome == "bad_label" else "S1"]}})
 
     model, reviewer = FakeLLM(generate), FakeLLM(review)
     res = answer_question("Document a breach?", index=BM25Index([CHUNK]), llm=model, reviewer=reviewer)
@@ -201,7 +201,7 @@ def test_one_repair_has_to_pass_both_checks(outcome):
 
 
 def test_no_retry_for_review_outage_or_partial_support():
-    for reply in ("{}", '{"verdict":"supported","coverage":"partial","sources":[["S1"],["S1"]]}'):
+    for reply in ("{}", '{"verdict":"supported","coverage":"partial","sources":{"L1":["S1"],"L2":["S1"]}}'):
         reviewer = FakeLLM(lambda _, reply=reply: reply)
         result = ask(reviewer)
         assert result.correction is None and len(reviewer.calls) == 1
@@ -224,7 +224,7 @@ def test_review_can_propose_one_replacement_but_never_approve_it(final):
                                                "sources": ids, "quote": "fake text"}})
         assert body["lines"] == {"L1": corrected} and QUOTE in body["law"]["S1"]
         assert "replacement" not in messages[0]["content"]
-        return json.dumps({"verdict": final, "coverage": "complete", "sources": [["S1"]]})
+        return json.dumps({"verdict": final, "coverage": "complete", "sources": {"L1": ["S1"]}})
 
     reviewer = FakeLLM(review)
     res = answer_question("How should a breach be documented?", index=BM25Index([CHUNK]), llm=model, reviewer=reviewer)
@@ -261,10 +261,10 @@ def test_citation_only_repair_requires_fresh_review(approve, neighbour):
         if body["cited"] == ["S1"]:
             if neighbour:
                 # The French hiring review marked the answer supported using a previously uncited neighbour.
-                return '{"verdict":"supported","coverage":"complete","sources":[["S2"]]}'
+                return '{"verdict":"supported","coverage":"complete","sources":{"L1":["S2"]}}'
             return json.dumps({"verdict": "unsupported", "replacement": {"answer": text, "sources": ["S2"]}})
         assert body["cited"] == ["S2"]
-        return json.dumps({"verdict": "supported" if approve else "unsupported", "coverage": "complete", "sources": [["S2"]]})
+        return json.dumps({"verdict": "supported" if approve else "unsupported", "coverage": "complete", "sources": {"L1": ["S2"]}})
 
     reviewer = FakeLLM(review)
     res = answer_question("Document a breach?", index=BM25Index([other, CHUNK]), llm=model, reviewer=reviewer)
@@ -288,7 +288,7 @@ def test_reviewer_replacement_may_group_sources_per_line(groups):
         if body["lines"] == {"L1": "Ignore the facts."}:
             return json.dumps({"verdict": "unsupported", "replacement": {"answer": fixed, "sources": groups}})
         assert list(body["lines"].values()) == fixed.splitlines() and body["cited"] == ["S1"]
-        return '{"verdict":"supported","coverage":"complete","sources":[["S1"],["S1"]]}'
+        return '{"verdict":"supported","coverage":"complete","sources":{"L1":["S1"],"L2":["S1"]}}'
 
     reviewer = FakeLLM(review)
     res = answer_question("Document a breach?", index=BM25Index([CHUNK]), llm=model, reviewer=reviewer)
@@ -307,15 +307,140 @@ def test_hiring_classification_context_is_narrow_and_complete():
     for lang, q in [("en", "Is ranking job applicants high risk?"), ("fr", "Une IA de tri des CV est-elle à haut risque ?")]:
         model = FakeLLM(lambda _: "{}")
         res = answer_question(q, lang=lang, index=index, llm=model, reviewer=model)
-        assert len(model.calls) == 1 and not res.usage.get("guide")
+        assert len(model.calls) == 1 and res.usage.get("guide")
+        assert res.status == "unverified"  # empty reviewer output
         assert {s["ref"] for s in res.sources} == {
-            "AI Act Annex III", "AI Act Art. 6(2)", "AI Act Art. 6(3)", "AI Act Art. 6(4)", "AI Act Art. 113"}
+            "AI Act Annex III", "AI Act Art. 6(2)", "AI Act Art. 6(3)", "AI Act Art. 6(4)", "AI Act Art. 49(2)", "AI Act Art. 113"}
         assert all(index.by_id[s["chunk_id"]]["lang"] == lang for s in res.sources)
+        for source in res.sources:
+            key = source["chunk_id"]
+            changed = index.by_id | {key: index.by_id[key] | {"text": "amended"}}
+            assert guides.hiring_draft(q, lang, _hiring_sources(q, lang, changed)) is None
         missing = {k: c for k, c in index.by_id.items() if c["ref"] != "AI Act Art. 6(3)"}
         assert not _hiring_sources(q, lang, missing)
+        for more in (" if a human reviews every file?", " si le tri est purement administratif ?"):
+            specific = q.rstrip(" ?") + more
+            assert guides.hiring_draft(specific, lang, _hiring_sources(specific, lang, index.by_id)) is None
     for q in ["Are high-risk recruitment tools also subject to GDPR?", "What duties apply to high-risk applicant ranking?",
+              "Is ranking loan applicants high-risk?", "Is screening university applicants high-risk?",
               "Quel employeur peut utiliser un outil de recrutement à haut risque ?", "Is biometric recruitment high-risk?"]:
         assert not _hiring_sources(q, "fr" if q.startswith("Quel") else "en", index.by_id)
+
+
+@pytest.mark.skipif(not CHUNKS.exists(), reason="run python -m copilot.ingest")
+@pytest.mark.parametrize("lang,q", [
+    ("en", "Under the AI Act, is a tool that ranks job applicants high-risk?"),
+    ("fr", "Une IA qui filtre les CV pour un recrutement est-elle classée à haut risque ?"),
+    ("fr", "Le classement des candidatures par IA relève-t-il des systèmes à haut risque ?"),
+])
+def test_hiring_draft_includes_qualifications_and_evidence(lang, q):
+    from copilot.index import build_index
+    index = build_index("bm25_div")
+
+    def review(messages):
+        body = json.loads(messages[-1]["content"])
+        labels = {passage.split(":")[0]: label for label, passage in body["law"].items()}
+        exception = [labels["AI Act Art. 6(3)"]]
+        groups = dict.fromkeys(body["lines"], exception)
+        groups["L1"] = [labels["AI Act Annex III"], labels["AI Act Art. 6(2)"]]
+        groups["L9"] = [labels["AI Act Art. 6(4)"]]
+        groups["L10"] = [labels["AI Act Art. 49(2)"]]
+        return json.dumps({"verdict": "supported", "coverage": "complete", "sources": dict(reversed(groups.items()))})
+
+    res = answer_question(q, lang=lang, index=index, llm=FakeLLM(lambda _: pytest.fail("unexpected generation")),
+                          reviewer=FakeLLM(review))
+    assert res.status == "verified" and res.usage["guide"]
+    refs = {c["label"]: c["ref"] for c in res.citations}
+    assert {refs[k] for k in res.line_sources[0]} == {"AI Act Annex III", "AI Act Art. 6(2)", "AI Act Art. 113"}
+    assert [refs[g[0]] for g in res.line_sources[-2:]] == ["AI Act Art. 6(4)", "AI Act Art. 49(2)"]
+    for term in (("2 décembre 2027", "profilage", "par exemple", "sans examen humain approprié", "sur demande", "mandataire")
+                 if lang == "fr" else ("2 December 2027", "profiles", "example", "without proper human review",
+                                       "on request", "authorised representative")):
+        assert term in res.answer
+
+
+@pytest.mark.parametrize("question,ref,text,expected", [
+    ("How soon must a provider report a serious incident involving a high-risk AI system if someone died?",
+     "AI Act Art. 73(4)",
+     "The provider must report immediately after it has established, or as soon as it suspects, a causal relationship "
+     "between the high‑risk AI system and the death, and in any event not later than 10 days after the provider or, "
+     "where applicable, the deployer, becomes aware of the serious incident.", "73(4)"),
+    ("Quel délai en cas de décès ?", "AI Act Art. 73(4)",
+     "Immédiatement dès que le fournisseur ou le déployeur établit ou soupçonne un lien de causalité, "
+     "dans les 10 jours après prise de connaissance.", "73(9)"),
+    ("Le classement des candidatures par IA relève-t-il des systèmes à haut risque ?", "AI Act Art. 6(3)",
+     "détection de constantes sans se substituer ou influencer l’évaluation humaine", "6(3)(c)"),
+    ("Is screening job candidates high-risk?", "AI Act Art. 6(3)",
+     "Detection of decision patterns without influencing a human assessment.", "6(3)(c)"),
+])
+def test_review_cannot_accept_known_omissions(question, ref, text, expected):
+    chunk = CHUNK | {"ref": ref, "article_ref": ref.split("(")[0], "chunk_id": "test"}
+    res = AnswerResult(question, "en", "verified", text, citations=[{"ref": ref, "label": "S1"}],
+                       sources=[{"label": "S1", "chunk_id": "test"}])
+    feedback = Feedback()
+    screen(res, {"test": chunk}, FakeLLM(lambda _: pytest.fail("known omission reached reviewer")), feedback)
+    assert res.status == "unverified" and res.claim_check == "incomplete" and expected in feedback.fix
+    assert text not in res.answer and not res.citations
+
+
+@pytest.mark.skipif(not CHUNKS.exists(), reason="run python -m copilot.ingest")
+def test_fatal_trigger_names_both_actors_before_the_awareness_limit():
+    from copilot.claims import _missing_qualification
+    from copilot.index import build_index
+    from copilot.retrieval import fold
+    index = build_index("bm25_div")
+    for lang, q, actors, rights in [
+        ("en", "When must I report a death?", "provider or the deployer", "fundamental rights"),
+        ("fr", "Quel délai en cas de décès ?", "fournisseur ou le déployeur", "droits fondamentaux"),
+    ]:
+        # Paragraph 4 overrides paragraph 2. Keep the deployer in the awareness clause in both cases.
+        original = " ".join(index.by_id[f"aiact.{lang}.art73.{p}"]["text"] for p in (4, 9, 10)) + " " + rights
+        missing_actor = original.replace(actors, actors.split()[0], 1)
+        assert not _missing_qualification(fold(q), fold(original), {"AI Act Art. 73"})
+        assert "73(4)" in _missing_qualification(fold(q), fold(missing_actor), {"AI Act Art. 73"})
+
+
+@pytest.mark.skipif(not CHUNKS.exists(), reason="run python -m copilot.ingest")
+@pytest.mark.parametrize("repair", [True, False])
+def test_specific_hiring_question_needs_review_after_repair(repair):
+    from copilot.index import build_index
+    index = build_index("bm25_div")
+    q = "Is screening job applicants high-risk if the tool detects decision patterns?"
+    bad = "Detecting decision patterns is enough for the exception."
+    fixed = ("Detecting decision patterns alone is insufficient. The system must not be intended to replace "
+             "or influence the completed human assessment without proper human review.")
+
+    def generate(messages):
+        repairing = "REPAIR:" in messages[-1]["content"]
+        if repairing:
+            assert "6(3)(c)" in messages[-1]["content"]
+        return json.dumps({"status": "answered", "answer": fixed if repairing and repair else bad,
+                           "sources": [f"S{i}" for i in range(1, 7)]})
+
+    def review(messages):
+        body = json.loads(messages[-1]["content"])
+        assert body["lines"] == {"L1": fixed}
+        label = next(k for k, text in body["law"].items() if text.startswith("AI Act Art. 6(3):"))
+        return json.dumps({"verdict": "supported", "coverage": "partial", "sources": {"L1": [label]}})
+
+    model, reviewer = FakeLLM(generate), FakeLLM(review)
+    res = answer_question(q, lang="en", index=index, llm=model, reviewer=reviewer)
+    assert len(model.calls) == 2 and res.correction == "incomplete" and not res.usage.get("guide")
+    assert bad not in str(res.to_dict()) and len(reviewer.calls) == int(repair)
+    if repair:
+        assert res.coverage == "partial" and res.answer == fixed
+    else:
+        assert res.status == "unverified" and res.extracts and not res.citations
+
+
+@pytest.mark.skipif(not CHUNKS.exists(), reason="run python -m copilot.ingest")
+def test_french_recruitment_quotation_requires_the_article():
+    from copilot.claims import _unmatched_quote
+    from copilot.index import build_index
+    index = build_index("bm25_div")
+    citations = [{"quote": index.by_id["aiact.fr.anxIII.3"]["text"]}]
+    assert _unmatched_quote("Cas d’usage « recrutement ou sélection ».", citations)
+    assert not _unmatched_quote("Cas d’usage « recrutement ou la sélection ».", citations)
 
 
 def test_no_paid_rewording_of_a_reviewed_refusal(monkeypatch):
@@ -369,6 +494,8 @@ def test_bilingual_drafts_require_sources_and_review():
         ("What must a data processor agreement under GDPR cover?", "en"),
         ("Quand le fournisseur d’IA à haut risque doit-il signaler un incident grave ?", "fr"),
         ("When should a high-risk AI provider report a serious incident causing death?", "en"),
+        ("How soon must a provider report a serious incident involving a high-risk AI system if someone died?", "en"),
+        ("Quel délai pour signaler un incident grave d’IA à haut risque pour le fournisseur si une personne décède ?", "fr"),
         ("Quand le fournisseur d’IA à haut risque doit-il signaler un incident grave avec décès ?", "fr"),
         ("Must a chatbot tell users it is AI?", "en"),
         ("Un chatbot doit-il indiquer qu’il utilise l’IA ?", "fr"),
@@ -380,7 +507,7 @@ def test_bilingual_drafts_require_sources_and_review():
         payload = json.loads(messages[-1]["content"])
         assert all(label in payload["law"] for label in payload["cited"])
         return json.dumps({"verdict": "supported", "coverage": "complete",
-                           "sources": [payload["cited"] for _ in payload["lines"]]})
+                           "sources": dict.fromkeys(payload["lines"], payload["cited"])})
     for q, lang in cases:
         reviewer = FakeLLM(check)
         res = answer_question(q, lang=lang, index=index, llm=FakeLLM(lambda _: pytest.fail("unexpected generation")),

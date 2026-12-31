@@ -1,4 +1,4 @@
-# Offline prompt comparison, 30 December 2026
+# Offline prompt comparison, 30 and 31 December 2026
 
 Base: `14ef930f3f592e6749a54e1a0b6f5458abe4dafe`. Both versions used the same 2,939 English and French passages, including the [consolidated AI Act](https://eur-lex.europa.eu/legal-content/EN/TXT/?uri=CELEX:02024R1689-20260727) and [GDPR](https://eur-lex.europa.eu/legal-content/EN/TXT/?uri=CELEX:32016R0679).
 
@@ -21,10 +21,15 @@ files (SHA-256 prefixes: corpus `6dd1718ef9b20d5b`, draft `359140d3a2e0f883`, Cl
 The ordered digests of row IDs, retrieved source metadata and picker user messages matched in both runs:
 `8ccf5e204128c3fa` for draft and `4d68abc95d5ff81a` for ClaimRAG.
 
+On 31 December `review-passages-v13` produced the same two digests and row counts. The prompts
+used 215,158 tokens for draft and 469,470 for ClaimRAG. The total of 684,628 is 0.50% above v10
+and 17.57% below `b8932ff`. The new applicant screening and fatal-incident drafts did not remove
+any further rows from this comparison.
+
 The mock model returns `{}`. It selects no additional articles and produces no answer to review.
 This measures prompt size only. Real article choices, review, correction, output, API overhead, latency,
-legal quality and production cost require separate measurements. The [earlier Azure results](completion.md)
-predate v10. Full-passage verification preserved all 2,939 passages, including 16 that previously triggered
+legal quality and production cost require separate measurements. See the [Azure results](completion.md).
+Full-passage verification preserved all 2,939 passages, including 16 that previously triggered
 quotation trimming. That test cannot tell whether the model chose the right passage.
 
 Run with `tiktoken==0.14.0` and the ingested corpus, from the project root:

@@ -85,8 +85,54 @@ Dans deux cas, seuls les incidents impliquant une violation des obligations du d
 )
 
 
+_HIRING = (
+    """If the AI screens applications or ranks candidates to evaluate them for recruitment, the Annex III high-risk rule applies in principle from 2 December 2027.
+An Annex III system that profiles people is always high-risk.
+Otherwise, the exception requires no significant risk of harm to people's health, safety or fundamental rights. Lack of material influence on the decision is one example.
+The system must also be intended for at least one of these tasks:
+- Perform a narrow procedural task.
+- Improve the result of a completed human activity.
+- Detect decision patterns or deviations from previous patterns. The system must not be intended to replace or influence a completed human assessment without proper human review.
+- Prepare an assessment relevant to the Annex III use.
+A provider relying on the exception must document its assessment before placing the system on the market or putting it into service. It must give the documentation to competent national authorities on request.
+Before placing the system on the market or putting it into service, the provider or, where applicable, its authorised representative must register itself and the system in the EU database.""",
+    """Si l’IA filtre des candidatures ou classe des candidats pour les évaluer lors d’un recrutement, la règle de classement à haut risque de l’annexe III s’applique en principe à partir du 2 décembre 2027.
+Un système de l’annexe III qui effectue un profilage de personnes physiques est toujours à haut risque.
+Dans les autres cas, la dérogation suppose l’absence de risque important pour la santé, la sécurité ou les droits fondamentaux des personnes, par exemple si l’IA n’influe pas sensiblement sur la décision.
+Il faut aussi que le système soit destiné à au moins une des tâches suivantes :
+- Accomplir une tâche procédurale étroite.
+- Améliorer le résultat d’une activité humaine déjà réalisée.
+- Détecter des constantes de décision ou des écarts par rapport aux constantes antérieures. Le système ne doit pas viser à remplacer ou influencer l’évaluation humaine déjà réalisée sans examen humain approprié.
+- Préparer une évaluation pertinente pour l’usage visé à l’annexe III.
+Le fournisseur qui invoque la dérogation doit documenter son évaluation avant la mise sur le marché ou la mise en service et transmettre cette documentation aux autorités nationales compétentes sur demande.
+Avant cette mise sur le marché ou mise en service, le fournisseur ou, le cas échéant, son mandataire doit s’enregistrer et enregistrer le système dans la base de données de l’UE.""",
+)
+
+
+def _fingerprint(chunks: list[dict]) -> str:
+    return hashlib.sha256("\n".join(sorted(c["text"] for c in chunks)).encode()).hexdigest()[:20]
+
+
+def hiring_draft(question: str, lang: str, hits: list[Hit]) -> tuple[list[Hit], dict] | None:
+    """Only for general screening questions already routed to the recruitment provisions."""
+    q = fold(question)
+    if (not re.search(r"job|recru|hiring|\bcvs?\b|resumes?\b|candidatures", q)
+            or not re.search(r"rank|screen|filter|classement|classer|filtr|\btri(?:er)?\b", q)
+            or re.search(r"\d|;|\b(?:we|our|my|nous|notre|if|si|unless|sauf|but|mais|without|sans|only|seulement|"
+                         r"why|pourquoi|how|comment|when|quand)\b|profil|human|humain", q)):
+        return None
+    expected = "462d8c6f4f1ba80677de" if lang == "fr" else "cae215431c12ed63cdd4"
+    if _fingerprint([h.chunk for h in hits]) != expected:
+        return None
+    return hits, {"answer": _HIRING[int(lang == "fr")],
+                  "citations": [{"source": f"S{i}", "quote": h.chunk["text"]} for i, h in enumerate(hits, 1)]}
+
+
 def topic(question: str) -> str | None:
     q = fold(question)
+    if re.search(r"serious incident|incident grave", q):
+        # A death as the sole condition still asks about the general fatal-incident rule.
+        q = re.sub(r"\b(?:if (?:someone|a person) (?:dies|died|has died)|si une personne (?:meurt|decede|est decedee))\s*\??$", "death", q)
     if len(q) <= 135 and q.count("?") <= 1 and not re.search(
             r"\b(?:and|et|if|si|we|our|my|nous|unless|sauf|why|pourquoi|what else|how much|content|contenu|fine|amende)\b", q):
         if (re.search(r"personal data breach|violation de donnees", q)
@@ -113,7 +159,7 @@ def topic(question: str) -> str | None:
     if (re.search(r"serious incident|incident grave", q) and re.search(r"high.risk|haut risque", q)
             and re.search(r"provider|fournisseur", q) and re.search(r"when|deadline|how soon|quand|delai", q)
             and not re.search(r"infrastructure|widespread|grande ampleur|device|dispositif|gdpr|rgpd|annex", q)):
-        return "death" if re.search(r"\b(?:death|deces|mort|fatality)\b", q) else "incident"
+        return "death" if re.search(r"\b(?:death|dies|died|deces|mort|meurt|decedee?|fatality|fatal|mortel)\b", q) else "incident"
     return None
 
 
@@ -126,8 +172,7 @@ def draft(question: str, lang: str, by_id: dict) -> tuple[list[Hit], dict] | Non
     chunks = [c for c in by_id.values() if c["lang"] == lang and (
         (c.get("article_ref") == ref and c.get("paragraph") in paragraphs) or
         (key == "incident" and c.get("article_ref") == "AI Act Art. 3" and "49)" in c["text"] and "infrastructure" in c["text"]))]
-    fingerprint = hashlib.sha256("\n".join(sorted(c["text"] for c in chunks)).encode()).hexdigest()[:20]
-    if fingerprint != (fr if lang == "fr" else en):
+    if _fingerprint(chunks) != (fr if lang == "fr" else en):
         return None
     answer = _DRAFTS[key][int(lang == "fr")]
     if intent == "death":

@@ -387,8 +387,10 @@ an article or annex of the regulation the question names. `missing_regulation` f
 laws when only one or neither has binding support. `uncited_provision` flags missing article citations.
 
 The API and RAG evaluations run a second check on the final wording using the configured answer model.
-`claim_check: "supported"` means the model returned a list of cited source labels for every nonempty line
-(`line_sources`). It can still misinterpret a passage or repeat the first call's mistake. `verified` describes
+`claim_check: "supported"` means the model approved the wording and mapped each numbered line to cited
+source labels. The API returns those lists in the original order (`line_sources`). It rejects missing,
+duplicate or unknown line IDs. It checks paired quotations in the prose against that line's passages.
+The model can still misinterpret a passage or repeat the first call's mistake. `verified` describes
 quotation matching, never approval by counsel. For some common questions the API starts with a bilingual
 draft tied to a fingerprint of the relevant law (`usage.guide`). It reviews these drafts too.
 

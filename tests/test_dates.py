@@ -151,7 +151,7 @@ def test_supporting_schedule_is_shown_to_review_and_only_mapped_to_dated_line():
     def check(messages):
         body = json.loads(messages[-1]["content"])
         assert body["cited"] == ["S1", "S2"] and ART113 in body["law"]["S2"]
-        return '{"verdict":"supported","coverage":"complete","sources":[["S1"],["S1"]]}'
+        return '{"verdict":"supported","coverage":"complete","sources":{"L1":["S1"],"L2":["S1"]}}'
 
     res = answer_question("Which staff need AI literacy?", lang="en", index=BM25Index([duty, schedule]),
                           llm=model, reviewer=FakeLLM(check))

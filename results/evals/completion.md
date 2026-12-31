@@ -1,4 +1,9 @@
-# Answer completion: Azure regression check, 30 December 2026
+# Answer completion: Azure regression checks, 30 and 31 December 2026
+
+The [latest live comparison](#eight-paired-requests-on-azure) returned seven automated complete
+statuses in eight requests. Reading the answers against the cited law exposed two material omissions.
+
+## Initial nine cases
 
 The public API returned a verified answer with a supported AI review for **2 of 9** answerable
 questions on `265f570`, **7 of 9** on `7d44308` and **7 of 9** on `a25f951`. Only the latter two
@@ -81,6 +86,61 @@ marked complete on `52d990e`. In the English incident response the reviewer retu
 for one line. The next revision numbers each line for the reviewer and checks double-quoted prose
 against the cited passages. Reproduce the five paired cases with
 `python eval/completion.py follow-up risk death-fr literacy withdraw portable`.
+
+## Eight paired requests on Azure
+
+On 31 December `f9b83af` (revision `0000036`) repeated the five follow-ups and the three withheld
+variants from `52d990e` (revision `0000035`). The variants were selected because they failed.
+`rank-en` and `q027` only ran on `52d990e` in this round and are excluded. Both were marked complete.
+
+| Case | `52d990e` status / seconds | `f9b83af` status / seconds | `f9b83af` input / output tokens | Citation cards |
+|---|---|---|---:|---:|
+| `risk` | complete / 10.57 | complete / 8.71 | 3,558 / 1,137 | 4 |
+| `death-fr` | complete / 6.66 | complete / 5.97 | 1,776 / 910 | 6 |
+| `literacy` | withheld / 11.55 | complete / 8.18 | 6,047 / 884 | 2 |
+| `withdraw` | complete / 6.10 | complete / 4.76 | 6,313 / 415 | 1 |
+| `portable` | complete / 10.48 | complete after repair / 15.45 | 7,992 / 1,893 | 5 |
+| `cv-fr` | withheld / 15.32 | withheld after repair / 11.79 | 3,502 / 1,505 | 0 |
+| `fatal-en` | withheld / 10.77 | complete / 10.04 | 7,356 / 1,191 | 4 |
+| `rectify-fr` | withheld / 11.51 | complete / 5.98 | 3,806 / 559 | 1 |
+
+Automated completion went from 4/8 to 7/8 (87.5%). Only `death-fr` used a prepared draft in each run.
+All 23 displayed quotations on `f9b83af` occurred in the corresponding EUR-Lex passages. All 31
+nonempty answer lines had valid citation labels. The four fallback extracts matched the full passages.
+
+Median time fell from 10.67 to 8.445 seconds. Nearest-rank p95, the slowest request here, rose from
+15.32 to 15.45 seconds. Both measures miss the proposed 8 and 15 second targets. Uncached input /
+output tokens were 41,876 / 10,175 and 40,350 / 8,494. The daily counter rose from 108,559 to
+157,403 during the latter run, matching the 48,844 recorded tokens. At the illustrative rates above
+the eight requests would cost $0.0308 and $0.0271, respectively. Neither run reported a cache hit.
+
+### What the status missed
+
+- `fatal-en` gave the ten-day limit from awareness and mentioned the deployer there. It only named
+  the provider for the immediate trigger. Under [Article 73(4)](https://eur-lex.europa.eu/legal-content/EN/TXT/?uri=CELEX:02024R1689-20260727)
+  either the provider or the deployer can establish or suspect causation. The answer also omitted the
+  restricted reporting regimes in paragraphs 9 and 10.
+- `risk` dropped the qualification about proper human review in Article 6(3)(c). It left out the
+  documentation and registration duties when relying on the exception (Articles 6(4) and 49(2)).
+- `cv-fr` correctly withheld both attempts. Both quoted “recrutement ou sélection” where the
+  [French Annex III, point 4(a)](https://eur-lex.europa.eu/legal-content/FR/TXT/?uri=CELEX:02024R1689-20260727)
+  reads “recrutement ou la sélection”.
+- `literacy` now cited Article 113. Its 2 February 2025 date concerns the start of Chapter I.
+  The current Article 4 wording came later. `portable` gave the main conditions but omitted the
+  preservation of Article 17 and added an unnecessary follow-up question.
+
+The subsequent changes flag the first two omissions on offline replay. They extend source-bound
+drafts to general applicant screening and a fatal-incident question phrased as a condition.
+Tests in `tests/test_claims.py` simulate the reviewer and check the exact passages, dates, source
+mappings and repair limit. The public test allowance was exhausted after the eight requests.
+No live completion, latency or cost result is available for those subsequent changes.
+
+To repeat this sample, use the same release and run these batches at least one minute apart:
+
+```sh
+python eval/completion.py paired risk death-fr literacy withdraw portable
+python eval/completion.py paired cv-fr fatal-en rectify-fr
+```
 
 ## Reproduction
 
