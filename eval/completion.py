@@ -13,6 +13,18 @@ from copilot.verify import check_citations
 
 HOST = "https://copilot-api.ashyisland-fb3eded8.italynorth.azurecontainerapps.io"
 CASES = {
+    "access-clock": ("en", "Under GDPR, can a controller take three months to respond to a complicated access request?"),
+    "fees-fr": ("fr", "Un responsable de traitement peut-il facturer ou refuser une demande d’accès répétitive selon le RGPD ?"),
+    "marketing": ("en", "Under GDPR can a company keep profiling me for direct marketing after I object?"),
+    "recipients-fr": ("fr", "Après une rectification, le RGPD oblige-t-il à prévenir les destinataires des données et à me dire qui ils sont ?"),
+    "records": ("en", "Does a 100-person business automatically qualify for the GDPR processing records exemption?"),
+    "age-fr": ("fr", "Le RGPD fixe-t-il partout à 16 ans l’âge du consentement pour un service en ligne offert directement à un enfant ?"),
+    "copies": ("en", "Under GDPR can a controller charge me for a second copy of my personal data, and how much?"),
+    "dpo-fr": ("fr", "Le délégué à la protection des données peut-il exercer d’autres missions dans l’entreprise selon le RGPD ?"),
+    "dpo": ("en", "Under GDPR who can instruct a data protection officer on how to perform their tasks, and who do they report to?"),
+    "processor-fr": ("fr", "Selon le RGPD, qui le sous-traitant doit-il avertir après une violation de données personnelles et dans quel délai ?"),
+    "assign": ("en", "Under the AI Act, who may a deployer assign to oversee a high-risk AI system?"),
+    "oversight": ("en", "Under the AI Act, what risks should human oversight of a high-risk system minimise? Does this include misuse?"),
     "cv-fr": ("fr", "Une IA qui filtre les CV pour un recrutement est-elle classée à haut risque ?"),
     "rank-en": ("en", "Under the AI Act, is a tool that ranks job applicants high-risk?"),
     "fatal-en": ("en", "How soon must a provider report a serious incident involving a high-risk AI system if someone died?"),

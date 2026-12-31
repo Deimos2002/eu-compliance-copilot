@@ -653,6 +653,26 @@ def test_rate_limiter_windows_and_reset():
     assert RateLimiter([(0, 60.0)]).check("a") == 0  # 0 disables
 
 
+def test_default_request_limits(monkeypatch):
+    from copilot.ratelimit import from_env
+
+    monkeypatch.delenv("RATE_LIMIT_PER_MINUTE", raising=False)
+    monkeypatch.delenv("RATE_LIMIT_PER_DAY", raising=False)
+    limiter = from_env()
+    now = limiter.clock()
+    limiter.clock = lambda: now
+    for _ in range(10):
+        assert all(limiter.check("a") == 0 for _ in range(5))
+        assert limiter.check("a") == 60
+        now += 61
+    assert limiter.check("a") == 86_400 - 610
+    assert limiter.check("b") == 0
+    now += 86_400 - 610
+    assert limiter.check("a") == 0
+    monkeypatch.setenv("RATE_LIMIT_PER_DAY", "2")
+    assert from_env().windows == [(5, 60), (2, 86_400)]
+
+
 def test_client_key_uses_the_rightmost_public_forwarded_address():
     from copilot.ratelimit import client_ip, client_key
 

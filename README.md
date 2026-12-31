@@ -308,7 +308,7 @@ from Container Apps settings in production. Any OpenAI-compatible provider works
 | `LLM_DAILY_TOKENS` | Daily token cap shared by all paid-model calls | `300000` |
 | `COPILOT_BUDGET_DB` | Location of the budget counter (a JSON file beside this path) | `/data/budget.sqlite` |
 | `OPENAI_REASONING_EFFORT` | Override for OpenAI reasoning models, for every call (default `low` for answers, `minimal` for helper calls) | unset |
-| `RATE_LIMIT_PER_MINUTE`, `RATE_LIMIT_PER_DAY` | Questions per client (0 disables) | `5`, `25` (defaults) |
+| `RATE_LIMIT_PER_MINUTE`, `RATE_LIMIT_PER_DAY` | Questions per client (0 disables) | `5`, `50` (defaults) |
 | `COPILOT_PLAIN_REPLIES` | `1`: guard replies (injection, off topic, unclear) and refusals are worded by the helper model; fixed text on any failure | unset (off); `1` in production |
 | `COPILOT_PLAIN_LANGUAGE` | `1`: plain-language rewrite of verified answers (one extra call on the answer model, inside the daily cap, about 575 tokens and 2 s). Not recommended: see Evaluation | unset (off) |
 | `JUDGE_PROVIDER`, `JUDGE_MODEL` | Evaluation judge only | `groq`, `openai/gpt-oss-120b` |
@@ -559,7 +559,7 @@ answers 8; neither gives an incorrect answer.
   question length, status and latency only.
 - User input never reaches the answer model as a source. Citations must match retrieved regulation text, so a
   crafted conversation turn cannot be presented as a verified quotation.
-- Each client may ask 5 questions per minute and 25 per day; beyond that the API returns HTTP 429. Clients are
+- Each client may ask 5 questions per minute and 50 per rolling 24 hours; beyond that the API returns HTTP 429. Clients are
   identified by a salted hash of their IP address, held in memory only. All clients share a persistent daily
   token cap, and the provider credit is prepaid.
 - Dependencies are bounded to tested major versions, and CI scans the full git history for leaked credentials

@@ -72,6 +72,6 @@ class RateLimiter:
 
 
 def from_env() -> RateLimiter:
-    """RATE_LIMIT_PER_MINUTE (default 5) and RATE_LIMIT_PER_DAY (default 25) questions per client; 0 disables."""
+    """RATE_LIMIT_PER_MINUTE (default 5) and RATE_LIMIT_PER_DAY (default 50) questions per client; 0 disables."""
     return RateLimiter([(int(os.environ.get("RATE_LIMIT_PER_MINUTE", "5")), 60.0),
-                        (int(os.environ.get("RATE_LIMIT_PER_DAY", "25")), 86_400.0)])
+                        (int(os.environ.get("RATE_LIMIT_PER_DAY", "50")), 86_400.0)])
