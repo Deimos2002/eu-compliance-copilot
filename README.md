@@ -8,7 +8,8 @@
 EU Compliance Copilot is a web app that answers questions about the GDPR and the EU AI Act
 in English and French. Select a numbered citation to see the passage it refers to in the official text.
 
-[Try the live demo](https://copilot-api.ashyisland-fb3eded8.italynorth.azurecontainerapps.io/) ·
+[See the saved examples](https://deimos2002.github.io/eu-compliance-copilot/) ·
+[Open the live demo](https://copilot-api.ashyisland-fb3eded8.italynorth.azurecontainerapps.io/) ·
 [Follow an answer through RAG](#rag-walkthrough) ·
 [Run locally](#getting-started) ·
 [Explore the API](#api)
