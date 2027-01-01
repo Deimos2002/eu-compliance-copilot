@@ -11,7 +11,7 @@ _RULES = {
     "child_consent": ("GDPR Art. 8", (1, 2, 3), "f6faf8a42e9f91e6bfa5", "42d2f85dde990ec41fc1"),
     "oversight": ("AI Act Art. 14", (1, 2, 3), "c5a838c38e7044b2927a", "5de7cb7a95b2a0a96839"),
     "breach": ("GDPR Art. 33", (1, 2), "05e87757ae80b1c7233b", "a7f720040be1960bd3ba"),
-    "interaction": ("AI Act Art. 50", (1, 5, 6), "6b25ca946f637d335cf6", "e96823289e1725ff0efb"),
+    "interaction": ("AI Act Art. 50", (1, 5, 6), "5c62ce816ed63b908d21", "8c97069b0f4b13b24f2b"),
     "effects": ("GDPR Art. 22", (1, 2, 3, 4), "e88758c71eb8252e33a0", "fa26460ebf3e343f2291"),
     "contract": ("GDPR Art. 28", (2, 3, 4, 9), "6e8a5468f5abffa4591c", "26343f50c60a4575544a"),
     "incident": ("AI Act Art. 73", (1, 2, 3, 4, 5, 9, 10), "48597fa8e5159d658ff7", "5f42840bad4d07a31a1a"),
@@ -20,6 +20,38 @@ _RULES = {
 _RELATED = {
     "access_fees": ("GDPR Art. 15(3)", "GDPR Art. 15(4)"),
     "child_consent": ("GDPR Art. 6(1)",),
+    "interaction": ("AI Act Art. 113",),
+    "erasure": ("GDPR Art. 21(1)", "GDPR Art. 21(2)", "GDPR Art. 8(1)"),
+    "prohibitions": ("AI Act Art. 113",),
+}
+
+# These overviews use the French text, including the amended points b bis and b ter.
+_FRENCH = {
+    "erasure": ("GDPR Art. 17", (1, 2, 3), "af3e9ae8179cc91a361c",
+        """Vous pouvez demander au responsable du traitement d’effacer vos données personnelles dans les meilleurs délais si l’un des six motifs suivants s’applique, sous réserve des exceptions ci-dessous.
+- Les données ne sont plus nécessaires aux fins pour lesquelles elles ont été collectées ou traitées.
+- Vous retirez votre consentement et le traitement n’a pas d’autre fondement juridique.
+- Vous vous opposez à la prospection, y compris au profilage qui y est lié. Pour une opposition fondée sur votre situation particulière au titre de l’article 21, paragraphe 1, il faut qu’aucun motif légitime impérieux ne justifie le traitement.
+- Le traitement est illicite.
+- Le droit de l’Union ou celui de l’État membre auquel le responsable est soumis impose l’effacement.
+- Les données ont été collectées dans le cadre d’une offre directe de services de la société de l’information à un enfant, dans les conditions de l’article 8, paragraphe 1.
+Si le responsable a rendu les données publiques et doit les effacer, il prend des mesures raisonnables, compte tenu des technologies et des coûts, pour informer les autres responsables qui les traitent de votre demande d’effacer les liens, copies ou reproductions.
+Ces obligations ne s’appliquent pas dans la mesure où le traitement reste nécessaire à la liberté d’expression et d’information, au respect d’une obligation légale européenne ou nationale, à une mission d’intérêt public ou à l’exercice de l’autorité publique, ou pour constater, exercer ou défendre des droits en justice.
+Des exceptions existent aussi pour certains motifs d’intérêt public en matière de santé publique dans les conditions de l’article 9, paragraphes 2 h) et i) et 3, et pour l’archivage dans l’intérêt public, la recherche scientifique ou historique ou les statistiques dans les conditions de l’article 89, paragraphe 1, si l’effacement risque de rendre leurs objectifs impossibles à atteindre ou de les compromettre gravement."""),
+    "prohibitions": ("AI Act Art. 5", (1, 2, 3, 4, 5, 6, 7, 8), "ffab4005d3aed8948443",
+        """L’article 5 interdit les pratiques suivantes depuis le 2 février 2025, sauf les points b bis et b ter et leurs conditions particulières, applicables depuis le 2 décembre 2026. Selon le cas, l’interdiction vise la mise sur le marché, la mise en service ou l’utilisation du système.
+- Utiliser des techniques subliminales ou délibérément manipulatrices ou trompeuses visant à modifier substantiellement le comportement ou ayant cet effet, en altérant fortement la capacité de décision éclairée. La personne prend ainsi une décision qu’elle n’aurait pas prise autrement, ce qui cause ou risque raisonnablement de causer un préjudice important à elle-même ou à autrui.
+- Exploiter une vulnérabilité liée à l’âge, au handicap ou à la situation sociale ou économique particulière dans le but ou avec l’effet de modifier substantiellement le comportement, en causant ou en risquant raisonnablement de causer un préjudice important à la personne ou à un tiers.
+- Générer ou manipuler des contenus réalistes montrant les parties intimes d’une personne identifiable ou la représentant dans des activités sexuellement explicites sans son consentement libre, spécifique, éclairé, univoque et explicite. Une modification qui n’accroît pas la visibilité de ces parties et ne change pas la nature des activités représentées est exclue.
+- Générer ou manipuler le matériel ou les spectacles visés à l’article 2, points c) et e), de la directive 2011/93/UE, sous réserve de la défense prévue par le droit national pour les actes sans droit.
+Pour ces deux dernières catégories, l’utilisation est interdite si le déployeur poursuit ce but. La mise sur le marché ou en service est interdite si telle est la destination du système ou si sa conception, son entraînement, son architecture, ses capacités ou ses fonctionnalités rendent ce résultat raisonnablement prévisible et reproductible sans modification technique importante et que les garanties pour le prévenir et corriger les abus sont insuffisantes.
+- Pratiquer une notation sociale dans la durée d’après le comportement ou les caractéristiques personnelles, si elle entraîne un traitement défavorable dans un contexte sans rapport avec celui de la collecte, ou un traitement injustifié ou disproportionné.
+- Prédire le risque individuel d’infraction sur le seul fondement du profilage ou de traits personnels. L’appui à une évaluation humaine déjà fondée sur des faits objectifs, vérifiables et directement liés à une activité criminelle reste possible.
+- Constituer ou enrichir des bases de reconnaissance faciale par collecte non ciblée d’images sur internet ou par vidéosurveillance.
+- Déduire les émotions au travail ou dans les établissements d’enseignement, sauf pour des raisons médicales ou de sécurité.
+- Déduire de données biométriques individuelles la race, les opinions politiques, l’appartenance syndicale, les convictions religieuses ou philosophiques, la vie ou l’orientation sexuelle. L’étiquetage ou le filtrage de jeux de données biométriques acquis légalement et la catégorisation de données biométriques dans le domaine répressif sont exclus.
+- Utiliser l’identification biométrique à distance en temps réel dans des espaces accessibles au public à des fins répressives. Seul un usage strictement nécessaire et autorisé par le droit national peut déroger à cette règle pour rechercher des victimes spécifiques d’enlèvement, de traite ou d’exploitation sexuelle ou des personnes disparues, prévenir une menace spécifique, substantielle et imminente pour la vie ou la sécurité physique ou une menace terroriste réelle et actuelle ou prévisible, ou localiser ou identifier un suspect à des fins d’enquête, de poursuites ou d’exécution d’une sanction pour une infraction de l’annexe II passible dans cet État d’une peine maximale d’au moins quatre ans de privation de liberté.
+Cette dernière dérogation exige notamment un ciblage individuel, des garanties proportionnées, une analyse d’impact, un enregistrement, une autorisation judiciaire ou administrative indépendante et des notifications. En urgence dûment justifiée, l’enregistrement peut suivre sans retard injustifié et l’autorisation doit être demandée sans retard injustifié, au plus tard dans les 24 heures. En cas de refus, l’utilisation cesse immédiatement et les données et résultats sont supprimés. Aucune décision juridique défavorable ne peut reposer sur le seul résultat du système."""),
 }
 
 _DRAFTS = {
@@ -56,12 +88,14 @@ If notification takes longer than 72 hours, explain the delay. A processor must 
         """Le responsable du traitement doit prévenir l’autorité de contrôle compétente dans les meilleurs délais et, si possible, dans les 72 heures suivant la prise de connaissance de la violation. Cette obligation ne s’applique pas si la violation n’est pas susceptible d’engendrer un risque pour les droits et libertés des personnes.
 Au-delà de 72 heures, il faut motiver le retard. Le sous-traitant doit prévenir le responsable du traitement dans les meilleurs délais après avoir pris connaissance de la violation."""),
     "interaction": (
-        """Generally, yes. Providers must design systems that interact directly with people so users know they are interacting with AI. Notice is unnecessary if that is obvious to a reasonably well-informed, observant and circumspect person in context.
+        """Generally, yes. From 2 August 2026, providers must design and develop systems intended to interact directly with people so those people are informed they are interacting with AI. Notice is unnecessary if that is obvious to a reasonably well-informed, observant and circumspect person in context.
 Make the notice clear, distinguishable and compliant with applicable accessibility requirements by the first interaction or exposure at the latest.
-An exception covers legally authorised detection, prevention, investigation or prosecution of criminal offences with appropriate safeguards for third parties’ rights and freedoms. It does not cover systems available to the public to report crimes. Other applicable transparency duties remain in place.""",
-        """En général, oui. Le fournisseur doit concevoir le système de façon à informer les personnes qui interagissent directement avec lui qu’il s’agit d’une IA. Cette information n’est pas nécessaire si le contexte le rend évident pour une personne normalement informée et raisonnablement attentive et avisée.
-L’information doit être claire, reconnaissable et conforme aux exigences d’accessibilité applicables, au plus tard lors de la première interaction ou exposition.
-Une exception vise la prévention, la détection, les enquêtes ou les poursuites pénales autorisées par la loi avec des garanties adaptées aux droits et libertés des tiers. Elle ne couvre pas les systèmes permettant au public de signaler une infraction. Les autres obligations de transparence applicables demeurent."""),
+An exception covers legally authorised detection, prevention, investigation or prosecution of criminal offences with appropriate safeguards for third parties’ rights and freedoms. It does not cover systems available to the public to report crimes.
+This rule does not affect Chapter III requirements or obligations, or other transparency duties for deployers under EU or national law.""",
+        """En principe, oui. Depuis le 2 août 2026, le fournisseur doit concevoir et développer un chatbot destiné à interagir directement avec des personnes de façon à les informer qu’elles interagissent avec une IA, sauf si cela est évident pour une personne normalement informée et raisonnablement attentive et avisée compte tenu des circonstances et du contexte d’utilisation.
+L’information doit être claire, reconnaissable et conforme aux exigences d’accessibilité applicables, au plus tard lors de la première interaction ou de la première exposition.
+Une exception vise les systèmes dont la loi autorise l’utilisation pour prévenir ou détecter des infractions pénales, enquêter ou engager des poursuites, sous réserve de garanties appropriées pour les droits et libertés des tiers. Cette exception ne couvre pas les systèmes mis à la disposition du public pour le signalement d’infractions pénales.
+Cette règle ne modifie ni les exigences et obligations du chapitre III ni les autres obligations de transparence prévues par le droit de l’Union ou le droit national pour les déployeurs."""),
     "effects": (
         """In principle, yes. Under the GDPR, a person has the right not to be subject to a decision based solely on automated processing, including profiling, if it has legal effects or affects them in a similarly significant way.
 - Exceptions: the decision is necessary to enter into or perform a contract between the person and the controller, rests on explicit consent, or is authorised by EU or Member State law binding the controller that also provides suitable safeguards for the person’s rights, freedoms and legitimate interests.
@@ -152,7 +186,7 @@ def hiring_draft(question: str, lang: str, hits: list[Hit]) -> tuple[list[Hit], 
     """Only for general screening questions already routed to the recruitment provisions."""
     q = fold(question)
     if (not re.search(r"job|recru|hiring|\bcvs?\b|resumes?\b|candidatures", q)
-            or not re.search(r"rank|screen|filter|classement|classer|filtr|\btri(?:er)?\b", q)
+            or not re.search(r"rank|screen|filter|classement|classer|filtr|\btri(?:e|er|ent)?\b", q)
             or re.search(r"\d|;|\b(?:we|our|my|nous|notre|if|si|unless|sauf|but|mais|without|sans|only|seulement|"
                          r"why|pourquoi|how|comment|when|quand)\b|profil|human|humain", q)):
         return None
@@ -164,7 +198,13 @@ def hiring_draft(question: str, lang: str, hits: list[Hit]) -> tuple[list[Hit], 
 
 
 def topic(question: str) -> str | None:
-    q = fold(question)
+    q = fold(question).strip()
+    if re.fullmatch(r"(?:quand|dans quels cas) (?:puis-je|peut-on) demander l['’]effacement "
+                    r"(?:de mes|de ses|des) donnees(?: personnelles)?(?: selon le rgpd)?\s*\??", q):
+        return "erasure"
+    if re.fullmatch(r"quelles pratiques (?:le reglement (?:sur l['’])?ia interdit-il|"
+                    r"sont interdites par le reglement (?:sur l['’])?ia)\s*\??", q):
+        return "prohibitions"
     if len(q) <= 155 and not re.search(
             r";|\b(?:we|our|nous|notre|si|if|unless|sauf|but|mais|national law|droit national|deadline|delai|"
             r"when|quand|why|pourquoi|appeal|recours)\b|art(?:icle)?\.? \d", q):
@@ -224,14 +264,20 @@ def draft(question: str, lang: str, by_id: dict) -> tuple[list[Hit], dict] | Non
     if not intent:
         return None
     key = "incident" if intent == "death" else intent
-    ref, paragraphs, en, fr = _RULES[key]
+    if key in _FRENCH:
+        if lang != "fr":
+            return None
+        ref, paragraphs, expected, answer = _FRENCH[key]
+    else:
+        ref, paragraphs, en, fr = _RULES[key]
+        expected = fr if lang == "fr" else en
+        answer = _DRAFTS[key][int(lang == "fr")]
     chunks = [c for c in by_id.values() if c["lang"] == lang and (
         (c.get("article_ref") == ref and c.get("paragraph") in paragraphs) or
         c.get("ref") in _RELATED.get(key, ()) or
         (key == "incident" and c.get("article_ref") == "AI Act Art. 3" and "49)" in c["text"] and "infrastructure" in c["text"]))]
-    if _fingerprint(chunks) != (fr if lang == "fr" else en):
+    if _fingerprint(chunks) != expected:
         return None
-    answer = _DRAFTS[key][int(lang == "fr")]
     if intent == "death":
         # Paragraph 4 overrides paragraph 2. A death alone is insufficient in the two restricted regimes.
         answer = _DEATH[int(lang == "fr")]
