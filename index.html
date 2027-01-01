@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="fr">
 <head>
-<meta charset="utf-8"><script>window.SAVED = { base: "/eu-compliance-copilot/", live: "https://copilot-api.ashyisland-fb3eded8.italynorth.azurecontainerapps.io/", api: /^api\//, post: (path, b) => path === "api/ask" ? `api/ask/${b.lang}/${b.question.trim().slice(0, 90)}` : null };</script><script src="/eu-compliance-copilot/saved.js"></script><link rel="stylesheet" href="/eu-compliance-copilot/saved.css">
+<meta charset="utf-8"><script>window.SAVED = { base: "/eu-compliance-copilot/", live: "https://copilot-api.ashyisland-fb3eded8.italynorth.azurecontainerapps.io/", api: /^api\//, post: (path, b) => path === "api/ask" && T[b.lang].suggestions.includes(b.question) ? `api/ask/${b.lang}/${b.question.slice(0, 90)}` : null };</script><script src="/eu-compliance-copilot/saved.js"></script><link rel="stylesheet" href="/eu-compliance-copilot/saved.css">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
 <meta name="theme-color" content="#f8f8f4" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#0b0b0c" media="(prefers-color-scheme: dark)">
@@ -408,7 +408,14 @@ const T = {
     checked: "Une IA a comparé la réponse aux passages cités. Aucune validation juridique humaine.",
     coverage: {partial: "Réponse partielle : les sources ne couvrent pas toute la question.", conditional: "La réponse dépend d’une précision de votre part."},
     withheld: "Conclusion non affichée", evidence: "Passages officiels",
-    suggestions: ["Quand faut-il signaler une violation de données à l’autorité de contrôle ?", "Quand faut-il désigner un délégué à la protection des données ?", "Combien de temps faut-il pour répondre à une demande d’accès ?", "Qui doit assurer le contrôle humain d’un système d’IA à haut risque ?"],
+    suggestions: ["Quand faut-il signaler une violation de données à l’autorité de contrôle ?",
+                  "Un chatbot doit-il indiquer qu’il utilise l’IA ?",
+                  "Quand faut-il désigner un délégué à la protection des données ?",
+                  "Quelles pratiques le règlement sur l’IA interdit-il ?",
+                  "Quand puis-je demander l’effacement de mes données ?",
+                  "Une IA qui trie des CV est-elle classée à haut risque ?",
+                  "Combien de temps faut-il pour répondre à une demande d’accès ?",
+                  "Qui doit assurer le contrôle humain d’un système d’IA à haut risque ?"],
     followTitle: "Poursuivre :", followups: ["Quelles sont les sanctions ?", "Y a-t-il des exceptions ?", "À qui cela s'applique-t-il ?"],
     status: { verified: "Vérifié", partially_verified: "Partiellement vérifié", unverified: "Non vérifié", refused: "Hors des sources", unavailable: "Service saturé", off_topic: "Hors périmètre", clarify: "À préciser", error: "Erreur" },
     verdict: {

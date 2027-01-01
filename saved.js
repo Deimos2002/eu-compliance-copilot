@@ -35,6 +35,28 @@
   const awake = real(C.live, { mode: "no-cors", cache: "no-store" }).then(() => { ready = true; }, () => {});
 
   document.addEventListener("DOMContentLoaded", () => {
+    // Keep custom questions in the composer, out of URLs and saved chat history.
+    const form = document.querySelector("#form.composer"), input = form?.querySelector("#q");
+    if (input) {
+      const notice = document.createElement("p");
+      notice.setAttribute("role", "status");
+      notice.id = "saved-question";
+      form.before(notice);
+      const clear = () => notice.replaceChildren();
+      input.addEventListener("input", clear);
+      new MutationObserver(clear).observe(document.documentElement, { attributeFilter: ["lang"] });
+      form.addEventListener("submit", e => {
+        const question = input.value.trim();
+        if (C.post("api/ask", { lang: fr() ? "fr" : "en", question })) return;
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        const link = document.createElement("a");
+        link.href = C.live;
+        link.textContent = fr() ? "Poser votre question dans l’application en direct" : "Ask your question in the live app";
+        notice.replaceChildren(link);
+        notice.scrollIntoView({ block: "nearest" });
+      }, true);
+    }
     const bar = document.createElement("aside");
     bar.id = "saved-bar";
     const draw = () => {

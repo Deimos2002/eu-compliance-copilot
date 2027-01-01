@@ -25,7 +25,8 @@ APPS = {
                ': { ...x, events: x.events.filter((e) => hit([JSON.stringify(e).replaceAll("\\\\\\\\", "\\\\")])) }'),
     "coach": ("foodcoach-demo", "food-coach-ai", "api: /^api\\//"),
     "copilot": ("copilot-api", "eu-compliance-copilot",
-                'api: /^api\\//, post: (path, b) => path === "api/ask" ? `api/ask/${b.lang}/${b.question.trim().slice(0, 90)}` : null'),
+                'api: /^api\\//, post: (path, b) => path === "api/ask" && T[b.lang].suggestions.includes(b.question) '
+                '? `api/ask/${b.lang}/${b.question.slice(0, 90)}` : null'),
 }
 CSS = {
     "alerts": 'a[href$="/search"] { display: none; }',  # a search of the techniques needs the server
@@ -103,29 +104,28 @@ def coach() -> list[str]:
 
 
 def copilot() -> list[str]:
-    global html
     save("api/health", get("api/health"))
     page = interface.read_text("utf-8")
     passages = set()
     for lang, block in zip(("fr", "en"), re.findall(r"suggestions: (\[.*?\]),\s*followTitle", page, re.S), strict=True):
-        answered = []
         for question in json.loads(re.sub(r"\s*\n\s*", " ", block)):
             kept = out / "saved" / (re.sub(r"[^\w./-]", "_", f"api/ask/{lang}/{question.strip()[:90]}", flags=re.ASCII) + ".json")
             if kept.exists():  # asked before: a question costs money
-                answered.append(question)
-                continue
-            while (r := http.post("api/ask", json={"question": question, "lang": lang, "history": []})).status_code == 429:
-                time.sleep(int(r.headers.get("retry-after", 30)))
-            a = r.raise_for_status().json()
+                a = json.loads(kept.read_text("utf-8"))
+            else:
+                while (r := http.post("api/ask", json={"question": question, "lang": lang, "history": []})).status_code == 429:
+                    time.sleep(int(r.headers.get("retry-after", 30)))
+                a = r.raise_for_status().json()
             print(lang, a["status"], len(a["citations"]), question)
-            if a["status"] != "verified":  # the app held its answer back: not an example to offer
-                continue
-            answered.append(question)
-            save(f"api/ask/{lang}/{question.strip()[:90]}", a)
+            if (a["question"] != question or a["lang"] != lang or a["status"] != "verified"
+                    or a["claim_check"] != "supported" or not a["citations"] or not a["line_sources"]):
+                raise ValueError(f"No reviewed answer for {question}")
+            if not kept.exists():
+                save(f"api/ask/{lang}/{question.strip()[:90]}", a)
             passages |= {c["chunk_id"] for c in a["citations"]} | {s["chunk_id"] for s in a.get("sources", []) if "chunk_id" in s}
-        html = html.replace(block, json.dumps(answered, ensure_ascii=False))
     for p in passages:
-        save(f"api/provision/{p}", get(f"api/provision/{p}"))
+        if not (out / "saved/api/provision" / f"{p}.json").exists():
+            save(f"api/provision/{p}", get(f"api/provision/{p}"))
     shutil.copytree(interface.parent / "fonts", out / "fonts", dirs_exist_ok=True)
     return []
 
