@@ -474,6 +474,7 @@ def test_hiring_classification_context_is_narrow_and_complete():
 @pytest.mark.parametrize("lang,q", [
     ("en", "Under the AI Act, is a tool that ranks job applicants high-risk?"),
     ("fr", "Une IA qui filtre les CV pour un recrutement est-elle classée à haut risque ?"),
+    ("fr", "Une IA qui trie des CV est-elle classée à haut risque ?"),
     ("fr", "Le classement des candidatures par IA relève-t-il des systèmes à haut risque ?"),
 ])
 def test_hiring_draft_includes_qualifications_and_evidence(lang, q):
@@ -633,6 +634,48 @@ def test_daily_limit_returns_law_and_reset_time(stage):
 
 
 @pytest.mark.skipif(not CHUNKS.exists(), reason="run python -m copilot.ingest")
+@pytest.mark.parametrize("question,refs,terms", [
+    ("Un chatbot doit-il indiquer qu’il utilise l’IA ?",
+     {"AI Act Art. 50(1)", "AI Act Art. 50(5)", "AI Act Art. 50(6)", "AI Act Art. 113"},
+     ["2 août 2026", "évident", "première interaction", "accessibilité", "signalement", "chapitre III", "déployeurs"]),
+    ("Quelles pratiques le règlement sur l’IA interdit-il ?",
+     {"AI Act Art. 5(1)", "AI Act Art. 5(1a)", "AI Act Art. 5(1b)", "AI Act Art. 5(3)", "AI Act Art. 113"},
+     ["2 février 2025", "2 décembre 2026", "notation sociale", "biométrique", "strictement nécessaire"]),
+    ("Quand puis-je demander l’effacement de mes données ?",
+     {"GDPR Art. 17(1)", "GDPR Art. 17(2)", "GDPR Art. 17(3)", "GDPR Art. 21(1)", "GDPR Art. 21(2)", "GDPR Art. 8(1)"},
+     ["autre fondement", "prospection", "liberté d’expression", "recherche", "justice"]),
+])
+def test_french_examples_supply_qualifications_but_cannot_bypass_review(question, refs, terms):
+    from copilot.index import build_index
+    index = build_index("bm25_div")
+    reviewer = FakeLLM(lambda _: "{}")
+    result = answer_question(question, lang="fr", index=index, llm=FakeLLM(lambda _: pytest.fail("unexpected generation")),
+                             reviewer=reviewer)
+    assert result.usage["guide"] and len(reviewer.calls) == 1
+    payload = json.loads(reviewer.calls[0][-1]["content"])
+    assert refs <= {text.split(":")[0] for text in payload["law"].values()}
+    assert all(t in "\n".join(payload["lines"].values()) for t in terms)
+    assert result.status == "unverified" and not result.citations
+    supported = {"verdict": "supported", "coverage": "complete",
+                 "sources": dict.fromkeys(payload["lines"], payload["cited"])}
+    checked = answer_question(question, lang="fr", index=index, llm=FakeLLM(lambda _: pytest.fail("unexpected generation")),
+                              reviewer=FakeLLM(lambda _: json.dumps(supported)))
+    assert checked.status == "verified" and checked.claim_check == "supported"
+    assert len(checked.line_sources) == len(payload["lines"]) and not checked.date_issues
+    assert all(c["quote"] == index.by_id[c["chunk_id"]]["text"] for c in checked.citations)
+    for source in result.sources:
+        key = source["chunk_id"]
+        assert guides.draft(question, "fr", index.by_id | {key: index.by_id[key] | {"text": "amended"}}) is None
+
+
+def test_french_overviews_do_not_replace_specific_questions():
+    for q in ["Quand puis-je demander l’effacement de mes données de santé ?",
+              "Quelles pratiques le règlement sur l’IA interdit-il dans les écoles ?",
+              "Quand puis-je demander l’effacement de mes données et dans quel délai ?"]:
+        assert guides.topic(q) is None
+
+
+@pytest.mark.skipif(not CHUNKS.exists(), reason="run python -m copilot.ingest")
 def test_bilingual_drafts_require_sources_and_review():
     from copilot.index import build_index
     index = build_index("bm25_div")
@@ -682,6 +725,9 @@ def test_bilingual_drafts_require_sources_and_review():
         if guides.topic(q) == "oversight":
             assert "AI Act Art. 14(2)" in {c["ref"] for c in res.citations}
             assert ("raisonnablement prévisible" if lang == "fr" else "reasonably foreseeable misuse") in res.answer
+        if guides.topic(q) == "interaction":
+            assert "AI Act Art. 113" in {c["ref"] for c in res.citations}
+            assert ("2 août 2026" if lang == "fr" else "2 August 2026") in res.answer
         source = res.sources[0]["chunk_id"]
         assert guides.draft(q, lang, index.by_id | {source: index.by_id[source] | {"text": "amended"}}) is None
     for q in ("What if our processor contract is verbal?", "What is the deadline for death?",
